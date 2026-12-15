@@ -11,6 +11,7 @@ import { callApi, ToolInputError, type CallContext } from "./roamify";
 import type { Environment } from "./environments";
 import type { Scope, ToolDefinition } from "./types";
 import { VERSION } from "./version";
+import { fitJson } from "./fit";
 
 /** Tool results longer than this are cut, so they fit in a model's context. */
 export const MAX_RESULT_CHARS = 100_000;
@@ -43,14 +44,18 @@ function text(value: string, isError = false): CallToolResult {
   return { content: [{ type: "text", text: value }], ...(isError ? { isError: true } : {}) };
 }
 
-function render(value: unknown): string {
-  let out = typeof value === "string" ? value : JSON.stringify(value, null, 2);
-  if (out.length > MAX_RESULT_CHARS) {
-    out =
-      out.slice(0, MAX_RESULT_CHARS) +
-      `\n\n[Cut at ${MAX_RESULT_CHARS} characters. Use the tool's filters, such as country or limit, to get a smaller result.]`;
+const TRUNCATION_HINTS: Record<string, string> = {
+  get_esim_packages:
+    "Filter by countryCode, days, gbs or isUnlimited, lower pageSize, or use find_esim_plans for a short ranked list.",
+};
+
+function render(value: unknown, toolName?: string): string {
+  if (typeof value === "string") {
+    return value.length > MAX_RESULT_CHARS
+      ? `${value.slice(0, MAX_RESULT_CHARS)}\n\n[Cut at ${MAX_RESULT_CHARS} characters.]`
+      : value;
   }
-  return out;
+  return fitJson(value, MAX_RESULT_CHARS, toolName ? TRUNCATION_HINTS[toolName] : undefined);
 }
 
 function preview(tool: AnyTool, args: Record<string, unknown>): CallToolResult {
@@ -98,6 +103,9 @@ export function createServer({ environment, scopes, ctx }: ServerOptions): Serve
           ? `This connection was not granted ${hiddenScopes.join(", ")}, so some tools are hidden. ` +
             `Reconnect and allow more permissions to use them.`
           : "",
+        `To pick a plan for a trip, use find_esim_plans with the countries, days, data and hotspot needs; it returns ` +
+          `a short ranked list. Use get_esim_plan for one plan's full details. get_esim_packages returns the whole ` +
+          `catalogue and is best with filters. Prices are the partner's cost in USD, not a retail price.`,
         `For how-to and support questions, use search_docs. Docs: https://docs.getroamify.com`,
       ]
         .filter(Boolean)
@@ -139,7 +147,7 @@ export function createServer({ environment, scopes, ctx }: ServerOptions): Serve
     try {
       if (tool.kind === "extra") return text(render(await tool.run(args, ctx)));
       const result = await callApi(tool, args, ctx);
-      const body = render(result.body);
+      const body = render(result.body, tool.name);
       return result.ok ? text(body) : text(`Roamify API returned HTTP ${result.status}.\n${body}`, true);
     } catch (error) {
       if (error instanceof ToolInputError) return text(error.message, true);

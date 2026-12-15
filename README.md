@@ -62,12 +62,14 @@ Tools outside the granted scopes are hidden from the client.
 
 ## Tools
 
-45 tools: one for each operation in the public API reference, plus three that combine calls. Each API tool's inputs, descriptions and docs link come from the OpenAPI spec in [RoamifyHQ/roamify-docs](https://github.com/RoamifyHQ/roamify-docs).
+47 tools: one for each operation in the public API reference, plus five that combine calls. Each API tool's inputs, descriptions and docs link come from the OpenAPI spec in [RoamifyHQ/roamify-docs](https://github.com/RoamifyHQ/roamify-docs).
 
 **Combined tools**
 
 | Tool | Scope | What it does |
 | --- | --- | --- |
+| `find_esim_plans` | read | Ranks plans for a trip: countries, days, data, hotspot, price cap. With several countries, only plans that cover all of them. Shows price per GB and per day, full-speed data, activation and networks. |
+| `get_esim_plan` | read | One plan's full details: coverage and networks per country, APN and setup, throttling, travel-date requirement, notes. |
 | `check_usage` | read | Data usage for up to 10 eSIMs in one call |
 | `diagnose_esim` | read | eSIM details, recent events, usage and package history in one call, for support questions |
 | `search_docs` | none | Searches the Roamify docs and returns matching sections with links. Works without a token. |
