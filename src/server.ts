@@ -12,9 +12,14 @@ import type { Environment } from "./environments";
 import type { Scope, ToolDefinition } from "./types";
 import { VERSION } from "./version";
 import { fitJson } from "./fit";
+import { compactPackagesResponse, PACKAGES_DEFAULT_PAGE_SIZE, VIEW_PROPERTY } from "./shape";
 
-/** Tool results longer than this are cut, so they fit in a model's context. */
-export const MAX_RESULT_CHARS = 100_000;
+/**
+ * Tool results longer than this are shortened, so they fit in a model's context. Claude Code keeps MCP
+ * results up to 25,000 tokens by default and saves longer ones to a file; 60,000 characters of JSON stays
+ * under that.
+ */
+export const MAX_RESULT_CHARS = 60_000;
 
 export type AnyTool = (ToolDefinition & { kind: "api" }) | (ExtraTool & { kind: "extra" });
 
@@ -35,7 +40,15 @@ const CONFIRM_PROPERTY = {
     "changes nothing and returns a summary to show the user.",
 };
 
+/** Tools whose results have a compact view, with an extra `view` input. */
+const COMPACT_VIEWS: Record<string, ((body: unknown) => unknown) | undefined> = {
+  get_esim_packages: compactPackagesResponse,
+};
+
 function listedSchema(tool: AnyTool) {
+  if (COMPACT_VIEWS[tool.name]) {
+    return { ...tool.inputSchema, properties: { ...tool.inputSchema.properties, view: VIEW_PROPERTY } };
+  }
   if (!needsConfirm(tool)) return tool.inputSchema;
   return { ...tool.inputSchema, properties: { ...tool.inputSchema.properties, confirm: CONFIRM_PROPERTY } };
 }
@@ -46,7 +59,7 @@ function text(value: string, isError = false): CallToolResult {
 
 const TRUNCATION_HINTS: Record<string, string> = {
   get_esim_packages:
-    "Filter by countryCode, days, gbs or isUnlimited, lower pageSize, or use find_esim_plans for a short ranked list.",
+    "Filter by country, countryCode, days, gbs or isUnlimited, lower pageSize, or use find_esim_plans for a short ranked list.",
 };
 
 function render(value: unknown, toolName?: string): string {
@@ -117,7 +130,11 @@ export function createServer({ environment, scopes, ctx }: ServerOptions): Serve
     tools: visible.map((t) => ({
       name: t.name,
       title: t.title,
-      description: t.description,
+      description:
+        t.name === "get_esim_packages"
+          ? `${t.description} Through this server, results come in a compact view and pageSize defaults to ` +
+            `${PACKAGES_DEFAULT_PAGE_SIZE} destinations. To choose a plan for a trip, find_esim_plans is shorter.`
+          : t.description,
       inputSchema: listedSchema(t),
       annotations: t.annotations,
     })),
@@ -146,8 +163,14 @@ export function createServer({ environment, scopes, ctx }: ServerOptions): Serve
 
     try {
       if (tool.kind === "extra") return text(render(await tool.run(args, ctx)));
-      const result = await callApi(tool, args, ctx);
-      const body = render(result.body, tool.name);
+      const { view, ...apiArgs } = args;
+      const shape = COMPACT_VIEWS[tool.name];
+      if (shape && tool.name === "get_esim_packages" && apiArgs.pageSize === undefined && apiArgs.packageId === undefined) {
+        apiArgs.pageSize = PACKAGES_DEFAULT_PAGE_SIZE;
+      }
+      const result = await callApi(tool, shape ? apiArgs : args, ctx);
+      const shaped = shape && result.ok && view !== "full" ? shape(result.body) : result.body;
+      const body = render(shaped, tool.name);
       return result.ok ? text(body) : text(`Roamify API returned HTTP ${result.status}.\n${body}`, true);
     } catch (error) {
       if (error instanceof ToolInputError) return text(error.message, true);

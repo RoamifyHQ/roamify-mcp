@@ -37,6 +37,40 @@ beforeEach(() => {
     upstream.push(input);
     const auth = input.headers.get("authorization");
     if (auth !== `Bearer ${GOOD_TOKEN}`) return Response.json({ error: "Not found" }, { status: 404 });
+    if (url.pathname === "/api/esim/packages") {
+      return Response.json({
+        status: "success",
+        data: {
+          packages: [
+            {
+              countryName: "Japan",
+              countryCode: "JP",
+              geography: "local",
+              image: "https://example.com/jp.png",
+              minPrice: 4,
+              maxPrice: 4,
+              signals: [{ code: "JP", name: "Japan", networks: ["5G"], carriers: ["SoftBank"] }],
+              packages: [
+                {
+                  packageId: "jp-7d-3gb",
+                  package: "3 GB - 7 Days",
+                  day: 7,
+                  price: 4,
+                  dataAmount: 3072,
+                  dataUnit: "MB",
+                  callAmount: -1,
+                  withHotspot: true,
+                  withCall: false,
+                  requirements: { travelDate: false },
+                  notes: [],
+                },
+              ],
+            },
+          ],
+        },
+        pagination: { page: 1, pageSize: 10, hasNextPage: true },
+      });
+    }
     if (url.pathname === "/api/esim") {
       return Response.json({ status: "success", data: { esimId: "e1", iccid: "8988000000000000001", status: "ACTIVE" } });
     }
@@ -97,7 +131,7 @@ describe("with a Roamify API token in the header", () => {
   it("calls production by default and sends the caller's token", async () => {
     const { body } = await rpc("tools/call", { name: "get_esim_packages", arguments: { countryCode: "JP" } });
     expect(body.result.isError).toBeUndefined();
-    expect(upstream[0].url).toBe("https://api.getroamify.com/api/esim/packages?countryCode=JP");
+    expect(upstream[0].url).toBe("https://api.getroamify.com/api/esim/packages?pageSize=10&countryCode=JP");
     expect(upstream[0].headers.get("authorization")).toBe(`Bearer ${GOOD_TOKEN}`);
   });
 
@@ -149,6 +183,36 @@ describe("with a Roamify API token in the header", () => {
     const { status, body } = await rpc("tools/list", {}, { headers: { accept: "application/json" } });
     expect(status).toBe(200);
     expect(body.result.tools.length).toBe(allTools.length);
+  });
+});
+
+describe("get_esim_packages", () => {
+  it("returns a compact view with a smaller default page", async () => {
+    const { body } = await rpc("tools/call", { name: "get_esim_packages", arguments: { country: "Japan" } });
+    const result = JSON.parse(toolText(body));
+    expect(result.destinations[0]).toMatchObject({ destination: "Japan", networks: { carriers: ["SoftBank"] } });
+    expect(result.destinations[0].packages[0]).toEqual({
+      packageId: "jp-7d-3gb",
+      name: "3 GB - 7 Days",
+      days: 7,
+      priceUsd: 4,
+      data: "3 GB",
+      includes: ["hotspot"],
+    });
+    expect(result.next).toContain("page: 2");
+    const sent = new URL(upstream[0].url).searchParams;
+    expect(sent.get("pageSize")).toBe("10");
+    expect(sent.has("view")).toBe(false);
+  });
+
+  it("returns the API response unchanged with view: full", async () => {
+    const { body } = await rpc("tools/call", {
+      name: "get_esim_packages",
+      arguments: { country: "Japan", pageSize: 5, view: "full" },
+    });
+    const result = JSON.parse(toolText(body));
+    expect(result.data.packages[0].image).toBe("https://example.com/jp.png");
+    expect(new URL(upstream[0].url).searchParams.get("pageSize")).toBe("5");
   });
 });
 

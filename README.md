@@ -64,6 +64,10 @@ Tools outside the granted scopes are hidden from the client.
 
 47 tools: one for each operation in the public API reference, plus five that combine calls. Each API tool's inputs, descriptions and docs link come from the OpenAPI spec in [RoamifyHQ/roamify-docs](https://github.com/RoamifyHQ/roamify-docs).
 
+**Large results**
+
+Results are kept under 60,000 characters, which fits within Claude Code's default limit for MCP output. Anything larger is shortened by trimming its longest lists, never by cutting the JSON, and a `_truncated` note says what was left out.
+
 **Combined tools**
 
 | Tool | Scope | What it does |
@@ -87,7 +91,7 @@ In the tables below, "charges your balance" means `roamify:order`, "cannot be un
 | Tool | API call | Notes |
 | --- | --- | --- |
 | `get_esim_countries` | `GET /api/esim/countries` | public data |
-| `get_esim_packages` | `GET /api/esim/packages` |  |
+| `get_esim_packages` | `GET /api/esim/packages` | compact view and 10 destinations per page by default; `view: full` for the raw response |
 | `get_compatible_devices` | `GET /api/compatible-devices` |  |
 
 **Orders**
