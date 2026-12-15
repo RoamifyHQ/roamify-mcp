@@ -205,6 +205,11 @@ describe("get_esim_packages", () => {
     expect(sent.has("view")).toBe(false);
   });
 
+  it("uses a bigger page when package filters are set", async () => {
+    await rpc("tools/call", { name: "get_esim_packages", arguments: { days: 7 } });
+    expect(new URL(upstream[0].url).searchParams.get("pageSize")).toBe("50");
+  });
+
   it("returns the API response unchanged with view: full", async () => {
     const { body } = await rpc("tools/call", {
       name: "get_esim_packages",

@@ -7,6 +7,8 @@ import { describeData } from "./plans";
 
 /** Default page size for get_esim_packages when the caller sets none (the API's own default is 50). */
 export const PACKAGES_DEFAULT_PAGE_SIZE = 10;
+/** Default page size when days, gbs or isUnlimited is set, since most destinations then come back empty. */
+export const PACKAGES_FILTERED_PAGE_SIZE = 50;
 
 export const VIEW_PROPERTY = {
   type: "string",
@@ -60,9 +62,14 @@ function compactDestination(d: Obj): Obj {
 export function compactPackagesResponse(body: unknown): unknown {
   if (!isObj(body) || !isObj(body.data) || !Array.isArray(body.data.packages)) return body;
   const pagination = isObj(body.pagination) ? body.pagination : undefined;
+  // The days, gbs, isUnlimited and packageId filters leave destinations with no matching package in the
+  // page, with an empty list. They say nothing, so leave them out and count them.
+  const all = body.data.packages as Obj[];
+  const withPackages = all.filter((d) => !Array.isArray(d.packages) || d.packages.length > 0);
   return {
     view: "compact: prices are your partner cost in USD. Call again with view: full for every field.",
-    destinations: (body.data.packages as Obj[]).map(compactDestination),
+    destinations: withPackages.map(compactDestination),
+    ...(all.length > withPackages.length ? { destinationsWithNoMatch: all.length - withPackages.length } : {}),
     pagination,
     ...(pagination?.hasNextPage === true && typeof pagination.page === "number"
       ? { next: `More results: call again with page: ${pagination.page + 1}.` }

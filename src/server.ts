@@ -12,7 +12,12 @@ import type { Environment } from "./environments";
 import type { Scope, ToolDefinition } from "./types";
 import { VERSION } from "./version";
 import { fitJson } from "./fit";
-import { compactPackagesResponse, PACKAGES_DEFAULT_PAGE_SIZE, VIEW_PROPERTY } from "./shape";
+import {
+  compactPackagesResponse,
+  PACKAGES_DEFAULT_PAGE_SIZE,
+  PACKAGES_FILTERED_PAGE_SIZE,
+  VIEW_PROPERTY,
+} from "./shape";
 
 /**
  * Tool results longer than this are shortened, so they fit in a model's context. Claude Code keeps MCP
@@ -132,8 +137,12 @@ export function createServer({ environment, scopes, ctx }: ServerOptions): Serve
       title: t.title,
       description:
         t.name === "get_esim_packages"
-          ? `${t.description} Through this server, results come in a compact view and pageSize defaults to ` +
-            `${PACKAGES_DEFAULT_PAGE_SIZE} destinations. To choose a plan for a trip, find_esim_plans is shorter.`
+          ? `${t.description} Filter on the server rather than paging through everything: \`days\` and \`gbs\` ` +
+            `match exactly, \`isUnlimited: true\` keeps unlimited plans, \`geography\` picks local, regional or ` +
+            `global, and \`country\` includes regional and global plans that cover it. Pagination counts ` +
+            `destinations; ones with no matching package are left out of the compact view. pageSize defaults ` +
+            `to ${PACKAGES_DEFAULT_PAGE_SIZE}, or ${PACKAGES_FILTERED_PAGE_SIZE} when days, gbs or isUnlimited ` +
+            `is set. To choose a plan for a trip with a minimum length or data amount, use find_esim_plans.`
           : t.description,
       inputSchema: listedSchema(t),
       annotations: t.annotations,
@@ -166,7 +175,9 @@ export function createServer({ environment, scopes, ctx }: ServerOptions): Serve
       const { view, ...apiArgs } = args;
       const shape = COMPACT_VIEWS[tool.name];
       if (shape && tool.name === "get_esim_packages" && apiArgs.pageSize === undefined && apiArgs.packageId === undefined) {
-        apiArgs.pageSize = PACKAGES_DEFAULT_PAGE_SIZE;
+        // Package filters leave most destinations empty, so a page can cover more of them.
+        const filtered = ["days", "gbs", "isUnlimited"].some((k) => apiArgs[k] !== undefined && apiArgs[k] !== false);
+        apiArgs.pageSize = filtered ? PACKAGES_FILTERED_PAGE_SIZE : PACKAGES_DEFAULT_PAGE_SIZE;
       }
       const result = await callApi(tool, shape ? apiArgs : args, ctx);
       const shaped = shape && result.ok && view !== "full" ? shape(result.body) : result.body;

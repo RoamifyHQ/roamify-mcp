@@ -91,7 +91,7 @@ In the tables below, "charges your balance" means `roamify:order`, "cannot be un
 | Tool | API call | Notes |
 | --- | --- | --- |
 | `get_esim_countries` | `GET /api/esim/countries` | public data |
-| `get_esim_packages` | `GET /api/esim/packages` | compact view and 10 destinations per page by default; `view: full` for the raw response |
+| `get_esim_packages` | `GET /api/esim/packages` | compact view, 10 destinations per page by default (50 with `days`, `gbs` or `isUnlimited`), empty destinations left out; `view: full` for the raw response |
 | `get_compatible_devices` | `GET /api/compatible-devices` |  |
 
 **Orders**

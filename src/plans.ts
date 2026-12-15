@@ -199,6 +199,11 @@ export const findEsimPlans: ExtraTool = {
       days: { type: "number", minimum: 1, description: "Length of the trip in days. Only plans valid at least this long are returned." },
       dataGb: { type: "number", minimum: 0, description: "Data the traveller needs, in GB. Unlimited plans always qualify; check their slowdown in the data field." },
       unlimitedOnly: { type: "boolean", description: "Only unlimited plans." },
+      geography: {
+        type: "string",
+        enum: ["local", "regional", "global"],
+        description: "Only single-country (local), regional or global plans.",
+      },
       hotspot: { type: "boolean", description: "Only plans that allow sharing data as a hotspot." },
       maxPriceUsd: { type: "number", minimum: 0, description: "Highest partner price in USD." },
       sort: {
@@ -225,19 +230,20 @@ export const findEsimPlans: ExtraTool = {
     if (args.unlimitedOnly === true) extra.isUnlimited = true;
 
     // Every country's packages, then keep those offered for all of them.
-    const perCountry = await Promise.all(countries.map((c) => fetchDestinations(c, ctx, extra)));
-    const byId = new Map<string, Row>();
-    const seen = perCountry.map((dests) => {
-      const ids = new Set<string>();
-      for (const dest of dests) {
-        for (const pkg of dest.packages ?? []) {
-          ids.add(pkg.packageId);
-          if (!byId.has(pkg.packageId)) byId.set(pkg.packageId, { pkg, dest });
-        }
-      }
-      return ids;
-    });
-    const covering = [...byId.values()].filter((r) => seen.every((ids) => ids.has(r.pkg.packageId)));
+    // One query is enough: asking for one country returns its own plans plus every regional and global
+    // plan that covers it. A plan fits the trip when its coverage includes every other country too.
+    if (typeof args.geography === "string") extra.geography = args.geography;
+    const destinations = await fetchDestinations(countries[0], ctx, extra);
+    const covers = (dest: Destination) =>
+      countries.every((c) =>
+        (dest.signals ?? []).some((s) => matchesCountry(s, c)) ||
+        fold(dest.countryCode ?? "") === fold(c.code),
+      );
+    const covering: Row[] = [];
+    for (const dest of destinations) {
+      if (countries.length > 1 && !covers(dest)) continue;
+      for (const pkg of dest.packages ?? []) covering.push({ pkg, dest });
+    }
 
     const fits = covering.filter(({ pkg: p }) => {
       if (days !== undefined && (p.day ?? 0) < days) return false;

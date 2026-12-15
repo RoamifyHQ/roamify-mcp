@@ -93,9 +93,11 @@ describe("find_esim_plans", () => {
     expect(calls.find((u) => u.pathname === "/api/esim/packages")!.searchParams.get("country")).toBe("Japan");
   });
 
-  it("keeps only plans that cover every country on a multi-country trip", async () => {
-    const result: any = await findEsimPlans.run({ countries: ["Japan", "KR"] }, context());
+  it("keeps only plans that cover every country on a multi-country trip, with one catalogue query", async () => {
+    const calls: URL[] = [];
+    const result: any = await findEsimPlans.run({ countries: ["Japan", "KR"] }, context(calls));
     expect(result.plans.map((p: any) => p.packageId)).toEqual(["asia-15d-10gb", "asia-30d-20gb"]);
+    expect(calls.filter((u) => u.pathname === "/api/esim/packages")).toHaveLength(1);
     expect(Object.keys(result.plans[0].networks)).toEqual(["JP", "KR"]);
   });
 
@@ -105,6 +107,14 @@ describe("find_esim_plans", () => {
     expect(unl.packageId).toBe("jp-30d-unl");
     expect(unl.data).toBe("Unlimited, slows to 128 kbps after 2 GB");
     expect(unl.pricePerGbUsd).toBeUndefined();
+  });
+
+  it("passes unlimitedOnly and geography to the API as filters", async () => {
+    const calls: URL[] = [];
+    await findEsimPlans.run({ countries: ["JP"], unlimitedOnly: true, geography: "local" }, context(calls));
+    const sent = calls.find((u) => u.pathname === "/api/esim/packages")!.searchParams;
+    expect(sent.get("isUnlimited")).toBe("true");
+    expect(sent.get("geography")).toBe("local");
   });
 
   it("says why nothing matched", async () => {
@@ -171,5 +181,17 @@ describe("fitJson", () => {
     const out = fitJson(big, 2_000);
     expect(out.length).toBeLessThanOrEqual(2_000);
     expect(() => JSON.parse(out)).not.toThrow();
+  });
+});
+
+describe("compactPackagesResponse", () => {
+  it("leaves out destinations with no matching package", async () => {
+    const { compactPackagesResponse } = await import("../src/shape");
+    const out: any = compactPackagesResponse({
+      data: { packages: [{ ...japan, packages: [] }, korea] },
+      pagination: { page: 1, hasNextPage: false },
+    });
+    expect(out.destinations.map((d: any) => d.code)).toEqual(["KR"]);
+    expect(out.destinationsWithNoMatch).toBe(1);
   });
 });
