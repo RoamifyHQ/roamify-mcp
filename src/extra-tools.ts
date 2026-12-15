@@ -2,6 +2,7 @@ import { tools } from "./generated/tools";
 import { callApi, ToolInputError, type ApiResult, type CallContext } from "./roamify";
 import type { Scope, ToolDefinition } from "./types";
 import { findEsimPlans, getEsimPlan } from "./plans";
+import { checkDevice, findTopUps } from "./support-tools";
 
 /** A tool that is not a single API call: it combines calls or reads the docs. */
 export interface ExtraTool {
@@ -223,4 +224,4 @@ const searchDocs: ExtraTool = {
   },
 };
 
-export const extraTools: ExtraTool[] = [findEsimPlans, getEsimPlan, checkUsage, diagnoseEsim, searchDocs];
+export const extraTools: ExtraTool[] = [findEsimPlans, getEsimPlan, checkDevice, findTopUps, checkUsage, diagnoseEsim, searchDocs];

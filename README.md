@@ -58,11 +58,12 @@ Tools outside the granted scopes are hidden from the client.
 
 - **Confirmation at call time.** Every tool outside `roamify:read` takes a `confirm` flag. Without `confirm: true` the server changes nothing and returns a summary for the assistant to show you, so the assistant has to ask before it orders, applies, refunds or revokes.
 - **No double orders.** Ordering tools require a `referenceId`. Roamify rejects a repeated `referenceId` with `409 Conflict`, so a retried call can't order twice. The tool description tells the assistant to look the order up instead of retrying with a new ID.
+- **Balance check.** Order summaries show your current balance and, for eSIM and top-up orders, the estimated total at current prices and whether the balance covers it.
 - **Development environment.** Test everything against `api-dev.getroamify.com` with a Development token before you use Production.
 
 ## Tools
 
-47 tools: one for each operation in the public API reference, plus five that combine calls. Each API tool's inputs, descriptions and docs link come from the OpenAPI spec in [RoamifyHQ/roamify-docs](https://github.com/RoamifyHQ/roamify-docs).
+49 tools: one for each operation in the public API reference, plus seven that combine calls. Each API tool's inputs, descriptions and docs link come from the OpenAPI spec in [RoamifyHQ/roamify-docs](https://github.com/RoamifyHQ/roamify-docs).
 
 **Large results**
 
@@ -74,6 +75,8 @@ Results are kept under 60,000 characters, which fits within Claude Code's defaul
 | --- | --- | --- |
 | `find_esim_plans` | read | Ranks plans for a trip: countries, days, data, hotspot, price cap. With several countries, only plans that cover all of them. Shows price per GB and per day, full-speed data, activation and networks. |
 | `get_esim_plan` | read | One plan's full details: coverage and networks per country, APN and setup, throttling, travel-date requirement, notes. |
+| `check_device` | read | Whether a phone, tablet or watch is on the eSIM-compatible list, from a loosely written name like "galaxy s21+" |
+| `find_top_ups` | read | An eSIM's usage and the top-ups it can take, filtered and cheapest first |
 | `check_usage` | read | Data usage for up to 10 eSIMs in one call |
 | `diagnose_esim` | read | eSIM details, recent events, usage and package history in one call, for support questions |
 | `search_docs` | none | Searches the Roamify docs and returns matching sections with links. Works without a token. |

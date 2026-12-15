@@ -195,3 +195,17 @@ describe("compactPackagesResponse", () => {
     expect(out.destinationsWithNoMatch).toBe(1);
   });
 });
+
+describe("matchDevices", () => {
+  it("needs the model number to match", async () => {
+    const { matchDevices } = await import("../src/support-tools");
+    const list = [
+      { brand: "Apple", name: "iPhone 13 series", model: "iPhone 13 / iPhone 13 mini" },
+      { brand: "Apple", name: "iPhone 14 series", model: "iPhone 14 / iPhone 14 Plus" },
+      { brand: "Google", name: "Pixel 8 series", model: "Pixel 8 / Pixel 8 Pro / Pixel 8a" },
+    ];
+    expect(matchDevices("my iPhone 14 plus", list).matches.map((m) => m.device.name)).toEqual(["iPhone 14 series"]);
+    expect(matchDevices("pixel 8a", list).matches[0].score).toBe(1);
+    expect(matchDevices("iphone 15", list).matches).toEqual([]);
+  });
+});

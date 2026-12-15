@@ -12,6 +12,7 @@ import type { Environment } from "./environments";
 import type { Scope, ToolDefinition } from "./types";
 import { VERSION } from "./version";
 import { fitJson } from "./fit";
+import { orderFunds } from "./support-tools";
 import {
   compactPackagesResponse,
   PACKAGES_DEFAULT_PAGE_SIZE,
@@ -76,7 +77,7 @@ function render(value: unknown, toolName?: string): string {
   return fitJson(value, MAX_RESULT_CHARS, toolName ? TRUNCATION_HINTS[toolName] : undefined);
 }
 
-function preview(tool: AnyTool, args: Record<string, unknown>): CallToolResult {
+async function preview(tool: AnyTool, args: Record<string, unknown>, ctx: CallContext): Promise<CallToolResult> {
   const what = tool.kind === "api" ? `${tool.method} ${tool.path}` : tool.name;
   const warning =
     tool.scope === "roamify:order"
@@ -84,9 +85,11 @@ function preview(tool: AnyTool, args: Record<string, unknown>): CallToolResult {
       : tool.scope === "roamify:destructive"
         ? "This cannot be undone."
         : "This changes live data.";
+  const funds = tool.scope === "roamify:order" ? await orderFunds(tool.name, args, ctx) : "";
   return text(
     [
       `Not done yet: ${tool.title} needs the user's confirmation. ${warning}`,
+      ...(funds ? [funds] : []),
       `It would call ${what} with:`,
       JSON.stringify(args, null, 2),
       `Show this to the user. If they say yes, call ${tool.name} again with the same inputs and "confirm": true.`,
@@ -124,6 +127,8 @@ export function createServer({ environment, scopes, ctx }: ServerOptions): Serve
         `To pick a plan for a trip, use find_esim_plans with the countries, days, data and hotspot needs; it returns ` +
           `a short ranked list. Use get_esim_plan for one plan's full details. get_esim_packages returns the whole ` +
           `catalogue and is best with filters. Prices are the partner's cost in USD, not a retail price.`,
+        `For support questions: check_device says whether a customer's phone supports eSIM, find_top_ups shows an ` +
+          `eSIM's usage and the top-ups it can take, and diagnose_esim gathers everything about one eSIM.`,
         `For how-to and support questions, use search_docs. Docs: https://docs.getroamify.com`,
       ]
         .filter(Boolean)
@@ -168,7 +173,7 @@ export function createServer({ environment, scopes, ctx }: ServerOptions): Serve
     }
 
     const { confirm, ...args } = (request.params.arguments ?? {}) as Record<string, unknown>;
-    if (needsConfirm(tool) && confirm !== true) return preview(tool, args);
+    if (needsConfirm(tool) && confirm !== true) return preview(tool, args, ctx);
 
     try {
       if (tool.kind === "extra") return text(render(await tool.run(args, ctx)));

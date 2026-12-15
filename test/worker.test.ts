@@ -37,6 +37,33 @@ beforeEach(() => {
     upstream.push(input);
     const auth = input.headers.get("authorization");
     if (auth !== `Bearer ${GOOD_TOKEN}`) return Response.json({ error: "Not found" }, { status: 404 });
+    if (url.pathname === "/api/balance") {
+      return Response.json({ status: "success", data: { balance: 3, currency: "USD" } });
+    }
+    if (url.pathname === "/api/compatible-devices") {
+      return Response.json({
+        status: "success",
+        data: [
+          { model: "iPhone 13 / iPhone 13 mini / iPhone 13 Pro", name: "iPhone 13 series", brand: "Apple", os: "ios", deviceType: "smartphone" },
+          { model: "Samsung Galaxy S21 / S21+ / S21 Ultra", name: "Samsung Galaxy S21 series", brand: "Samsung", os: "android", deviceType: "smartphone" },
+        ],
+      });
+    }
+    if (url.pathname === "/api/esim/usage") {
+      return Response.json({
+        status: "success",
+        data: { iccid: url.searchParams.get("iccid"), status: "ACTIVE", allowedData: 1024, remainingData: 100, expiredAt: 0 },
+      });
+    }
+    if (url.pathname === "/api/esim/topup/packages") {
+      const all = [
+        { packageId: "tu-7d-1gb", package: "1 GB - 7 Days", day: 7, price: 5, data: { isUnlimited: false, dataAmount: 1024, dataUnit: "MB" } },
+        { packageId: "tu-30d-5gb", package: "5 GB - 30 Days", day: 30, price: 12, data: { isUnlimited: false, dataAmount: 5120, dataUnit: "MB" } },
+        { packageId: "tu-15d-3gb", package: "3 GB - 15 Days", day: 15, price: 9, data: { isUnlimited: false, dataAmount: 3072, dataUnit: "MB" } },
+      ];
+      const id = url.searchParams.get("packageId");
+      return Response.json({ status: "success", data: id ? all.filter((t) => t.packageId === id) : all });
+    }
     if (url.pathname === "/api/esim/packages") {
       return Response.json({
         status: "success",
@@ -149,11 +176,15 @@ describe("with a Roamify API token in the header", () => {
   });
 
   it("asks for confirmation before ordering, then orders", async () => {
-    const args = { items: [{ packageId: "esim-japan-7days-1gb-all", quantity: 1 }], referenceId: "r-1" };
+    const args = { items: [{ packageId: "jp-7d-3gb", quantity: 1 }], referenceId: "r-1" };
     const first = await rpc("tools/call", { name: "create_esim_order", arguments: args });
     expect(toolText(first.body)).toContain("Not done yet");
     expect(toolText(first.body)).toContain("charges the partner's Roamify balance");
-    expect(upstream).toHaveLength(0);
+    // The preview reads the balance and the price, and changes nothing.
+    expect(toolText(first.body)).toContain("Current balance: 3 USD. Estimated total: 4 USD");
+    expect(toolText(first.body)).toContain("1 USD short");
+    expect(upstream.every((r) => r.method === "GET")).toBe(true);
+    upstream = [];
 
     const second = await rpc("tools/call", { name: "create_esim_order", arguments: { ...args, confirm: true } });
     expect(second.body.result.isError).toBeUndefined();
@@ -244,6 +275,32 @@ describe("combined tools", () => {
     );
     const usage = upstream.find((r) => new URL(r.url).pathname === "/api/esim/usage")!;
     expect(new URL(usage.url).searchParams.get("iccid")).toBe("8988000000000000001");
+  });
+
+  it("top-up preview prices the top-up for that eSIM", async () => {
+    const { body } = await rpc("tools/call", {
+      name: "create_top_up_order",
+      arguments: { iccid: "8988", packageId: "tu-7d-1gb", referenceId: "t-1" },
+    });
+    expect(toolText(body)).toContain("Estimated total: 5 USD");
+    expect(toolText(body)).toContain("2 USD short");
+  });
+
+  it("check_device matches loosely written names", async () => {
+    const hit = JSON.parse(toolText((await rpc("tools/call", { name: "check_device", arguments: { device: "galaxy s21+" } })).body));
+    expect(hit.listed).toBe(true);
+    expect(hit.matches[0].name).toBe("Samsung Galaxy S21 series");
+    const miss = JSON.parse(toolText((await rpc("tools/call", { name: "check_device", arguments: { device: "iPhone 12" } })).body));
+    expect(miss.listed).toBe(false);
+    expect(miss.matches).toEqual([]);
+  });
+
+  it("find_top_ups shows usage and fitting top-ups, cheapest first", async () => {
+    const { body } = await rpc("tools/call", { name: "find_top_ups", arguments: { iccid: "8988", days: 10 } });
+    const result = JSON.parse(toolText(body));
+    expect(result.usage).toMatchObject({ status: "ACTIVE", dataUsedPercent: 90 });
+    expect(result.topUps.map((t: any) => t.packageId)).toEqual(["tu-15d-3gb", "tu-30d-5gb"]);
+    expect(result.topUps[0]).toMatchObject({ data: "3 GB", partnerPriceUsd: 9, pricePerGbUsd: 3 });
   });
 
   it("search_docs finds matching sections with links", async () => {
