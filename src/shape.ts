@@ -42,19 +42,24 @@ function compactPackage(p: Obj): Obj {
 
 function compactDestination(d: Obj): Obj {
   const signals = Array.isArray(d.signals) ? (d.signals as Obj[]) : [];
+  const packages = Array.isArray(d.packages) ? (d.packages as Obj[]) : [];
+  // The range of the packages returned, which filters may have narrowed, not the destination's whole range.
+  const prices = packages.map((p) => p.price).filter((v): v is number => typeof v === "number");
+  const min = prices.length ? Math.min(...prices) : undefined;
+  const max = prices.length ? Math.max(...prices) : undefined;
   const out: Obj = {
     destination: d.countryName,
     code: d.countryCode,
     geography: d.geography,
     region: d.region,
-    priceRangeUsd: d.minPrice === d.maxPrice ? d.minPrice : [d.minPrice, d.maxPrice],
+    priceRangeUsd: min === max ? min : [min, max],
   };
   if (d.geography === "local") {
     out.networks = signals.map((s) => ({ networks: s.networks, carriers: s.carriers }))[0];
   } else {
     out.covers = signals.map((s) => s.code);
   }
-  out.packages = Array.isArray(d.packages) ? (d.packages as Obj[]).map(compactPackage) : d.packages;
+  out.packages = Array.isArray(d.packages) ? packages.map(compactPackage) : d.packages;
   return out;
 }
 

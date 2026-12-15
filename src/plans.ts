@@ -250,28 +250,30 @@ export const findEsimPlans: ExtraTool = {
       if (args.unlimitedOnly === true && !isUnlimited(p)) return false;
       if (args.hotspot === true && p.withHotspot !== true) return false;
       if (typeof args.maxPriceUsd === "number" && (p.price ?? Infinity) > args.maxPriceUsd) return false;
-      if (needGb !== undefined) {
+      if (needGb !== undefined && !isUnlimited(p)) {
+        // A capped plan with no readable data amount can't be shown to meet the need.
         const gb = dataGb(p);
-        if (gb !== undefined && gb < needGb) return false;
+        if (gb === undefined || gb < needGb) return false;
       }
       return true;
     });
 
-    // Unlimited plans count as the most data and are ranked last on price per GB.
-    const gbOf = (r: Row) => dataGb(r.pkg) ?? Number.MAX_VALUE;
+    // Capped plans with a known amount first, then unlimited, then plans whose data amount is unknown.
+    const kind = (r: Row) => (isUnlimited(r.pkg) ? 1 : dataGb(r.pkg) === undefined ? 2 : 0);
+    const gbOf = (r: Row) => dataGb(r.pkg) ?? 0;
     const ranked = [...fits].sort((a, b) => {
       const pa = a.pkg.price ?? Infinity;
       const pb = b.pkg.price ?? Infinity;
       switch (sort) {
-        case "price_per_gb": {
-          const ua = isUnlimited(a.pkg) ? 1 : 0;
-          const ub = isUnlimited(b.pkg) ? 1 : 0;
-          return ua - ub || pa / gbOf(a) - pb / gbOf(b) || pa - pb;
-        }
+        case "price_per_gb":
+          return kind(a) - kind(b) || pa / (gbOf(a) || 1) - pb / (gbOf(b) || 1) || pa - pb;
         case "validity":
           return (b.pkg.day ?? 0) - (a.pkg.day ?? 0) || pa - pb;
-        case "data":
-          return gbOf(b) - gbOf(a) || pa - pb;
+        case "data": {
+          // Unlimited is the most data, unknown the least.
+          const rank = (r: Row) => (kind(r) === 1 ? 0 : kind(r) === 2 ? 2 : 1);
+          return rank(a) - rank(b) || gbOf(b) - gbOf(a) || pa - pb;
+        }
         default:
           return pa - pb || (b.pkg.day ?? 0) - (a.pkg.day ?? 0);
       }

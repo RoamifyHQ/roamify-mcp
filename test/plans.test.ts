@@ -209,3 +209,74 @@ describe("matchDevices", () => {
     expect(matchDevices("iphone 15", list).matches).toEqual([]);
   });
 });
+
+describe("review fixes", () => {
+  it("doesn't call a smaller model listed because a bigger one is", async () => {
+    const { matchDevices } = await import("../src/support-tools");
+    const list = [
+      { brand: "Huawei", name: "Huawei P40 Pro", model: "Huawei P40 Pro" },
+      { brand: "Samsung", name: "Samsung Galaxy S21 series", model: "Samsung Galaxy S21 / S21+ / S21 Ultra" },
+    ];
+    expect(matchDevices("Huawei P40", list).matches[0].exact).toBe(false);
+    expect(matchDevices("Samsung", list).matches.every((m) => !m.exact)).toBe(true);
+    expect(matchDevices("galaxy s21+", list).matches[0].exact).toBe(true);
+    expect(matchDevices("S21 Ultra", list).matches[0].exact).toBe(true);
+  });
+
+  it("keeps data when the truncation note is long", () => {
+    const value: Record<string, unknown> = {};
+    for (let k = 0; k < 60; k++) value[`list_with_a_long_name_${k}`] = Array.from({ length: 200 }, (_, i) => ({ i, pad: "x".repeat(20) }));
+    const out = JSON.parse(fitJson(value, 20_000));
+    expect(out._truncated.message).not.toContain("could not be shortened");
+    expect(Object.keys(out).length).toBeGreaterThan(1);
+    expect(JSON.stringify(out).length).toBeLessThanOrEqual(20_000);
+  });
+
+  it("only reports lists that are still in the result", () => {
+    const value = { outer: Array.from({ length: 100 }, (_, i) => ({ i, inner: Array.from({ length: 50 }, () => "y".repeat(30)) })) };
+    const out = JSON.parse(fitJson(value, 8_000));
+    for (const l of out._truncated.lists) {
+      if (l.listsShortened) expect(l.listsShortened).toBeLessThanOrEqual(out.outer.length);
+    }
+  });
+
+  it("treats an unknown data amount as unknown, not unlimited", async () => {
+    const odd = { ...pkg("jp-odd", 15, 1, 1), dataAmount: -1 };
+    const japanOdd = { ...japan, packages: [...japan.packages, odd] };
+    const ctx = context();
+    const orig = ctx.fetch!;
+    ctx.fetch = (async (req: Request) => {
+      const url = new URL(req.url);
+      if (url.pathname === "/api/esim/packages") {
+        return Response.json({ data: { packages: [japanOdd] }, pagination: { hasNextPage: false } });
+      }
+      return orig(req);
+    }) as typeof fetch;
+    const filtered: any = await findEsimPlans.run({ countries: ["JP"], dataGb: 5 }, ctx);
+    expect(filtered.plans.map((p: any) => p.packageId)).not.toContain("jp-odd");
+    const perGb: any = await findEsimPlans.run({ countries: ["JP"], sort: "price_per_gb" }, ctx);
+    expect(perGb.plans.at(-1).packageId).toBe("jp-odd");
+  });
+
+  it("shows the price range of the packages returned", async () => {
+    const { compactPackagesResponse } = await import("../src/shape");
+    const out: any = compactPackagesResponse({ data: { packages: [{ ...japan, minPrice: 1, maxPrice: 99 }] } });
+    expect(out.destinations[0].priceRangeUsd).toEqual([4, 25]);
+  });
+});
+
+describe("orderFunds", () => {
+  it("doesn't compare a non-USD balance with a USD total", async () => {
+    const { orderFunds } = await import("../src/support-tools");
+    const ctx = context();
+    const orig = ctx.fetch!;
+    ctx.fetch = (async (req: Request) => {
+      if (new URL(req.url).pathname === "/api/balance") return Response.json({ data: { balance: 100, currency: "EUR" } });
+      return orig(req);
+    }) as typeof fetch;
+    const text = await orderFunds("create_esim_order", { items: [{ packageId: "jp-7d-3gb", quantity: 2 }] }, ctx);
+    expect(text).toContain("Estimated total: 8 USD");
+    expect(text).toContain("can't be compared");
+    expect(text).not.toContain("covers");
+  });
+});
