@@ -3,16 +3,22 @@
   "name": "roamify-mcp",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
-  "compatibility_flags": ["nodejs_compat"],
+  // global_fetch_strictly_public: needed to fetch OAuth Client ID Metadata Documents safely.
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   // Serves the Worker on mcp.roamify.io. The roamify.io zone must be in the
   // same Cloudflare account; Cloudflare then creates the DNS record and the
   // certificate on the first deploy.
   "routes": [{ "pattern": "mcp.roamify.io", "custom_domain": true }],
   "workers_dev": true,
   "observability": { "enabled": true },
+  // OAuth clients, grants and tokens. Tokens are stored only as hashes and the
+  // partner's Roamify API token only inside encrypted grant props. With no
+  // "id", wrangler creates the namespace on the first deploy.
+  "kv_namespaces": [{ "binding": "OAUTH_KV" }],
   "vars": {
     // Used when the caller doesn't pick an environment with the
-    // X-Roamify-Environment header, ?environment=, or the /dev/mcp path.
+    // X-Roamify-Environment header, ?environment=, or the /mcp/dev path.
+    // OAuth connections use the environment picked on the sign-in page.
     "DEFAULT_ENVIRONMENT": "production"
   }
 }

@@ -1,24 +1,24 @@
+import { OAuthProvider, type OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import { apiBaseUrl, EnvironmentError, resolveEnvironment, API_URLS } from "./environments";
-import { createServer } from "./server";
-import { tools, SPEC_VERSION } from "./generated/tools";
-import type { Env } from "./types";
+import { handleAuthorize } from "./authorize";
+import { API_URLS, apiBaseUrl, EnvironmentError, resolveEnvironment, type Environment } from "./environments";
+import { allTools, createServer } from "./server";
+import { SPEC_VERSION } from "./generated/tools";
+import { SCOPES, type Env, type RoamifyProps, type Scope } from "./types";
 import { VERSION } from "./version";
-
-const MCP_PATHS = new Set(["/mcp", "/mcp/", "/dev/mcp", "/dev/mcp/"]);
 
 const CORS_HEADERS: Record<string, string> = {
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
   "access-control-allow-headers":
-    "authorization, content-type, accept, mcp-session-id, mcp-protocol-version, last-event-id, x-roamify-environment",
-  "access-control-expose-headers": "mcp-session-id, mcp-protocol-version",
+    "authorization, content-type, accept, mcp-session-id, mcp-protocol-version, last-event-id, x-roamify-environment, x-roamify-scopes",
+  "access-control-expose-headers": "mcp-session-id, mcp-protocol-version, www-authenticate",
   "access-control-max-age": "86400",
 };
 
 function withCors(response: Response): Response {
   const headers = new Headers(response.headers);
-  for (const [k, v] of Object.entries(CORS_HEADERS)) headers.set(k, v);
+  for (const [k, v] of Object.entries(CORS_HEADERS)) if (!headers.has(k)) headers.set(k, v);
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
@@ -46,31 +46,49 @@ function withMcpAccept(request: Request): Request {
   return new Request(request, { headers });
 }
 
-async function handleMcp(request: Request, env: Env): Promise<Response> {
+/** X-Roamify-Scopes narrows what a raw API token may do, e.g. "roamify:read". */
+function headerScopes(request: Request): Scope[] {
+  const raw = request.headers.get("x-roamify-scopes");
+  if (!raw) return [...SCOPES];
+  const asked = new Set(raw.split(/[\s,]+/).filter(Boolean));
+  return SCOPES.filter((s) => asked.has(s));
+}
+
+interface McpContext {
+  props: RoamifyProps;
+  auth?: { scope?: string[] };
+}
+
+async function handleMcp(request: Request, env: Env, ctx: McpContext): Promise<Response> {
   // Stateless server: every POST is answered on its own, so there is no
   // session to stream to (GET) or to end (DELETE).
   if (request.method !== "POST") {
     return new Response(null, { status: 405, headers: { allow: "POST, OPTIONS" } });
   }
 
-  let environment;
-  try {
-    environment = resolveEnvironment(request, env);
-  } catch (error) {
-    if (error instanceof EnvironmentError) return jsonRpcError(400, error.message);
-    throw error;
+  const props = ctx.props;
+  let environment: Environment = props.environment;
+  let scopes: Scope[] = props.scopes;
+  if (props.via === "oauth" && ctx.auth?.scope) {
+    // A refreshed token can carry fewer scopes than the grant; use the narrower set.
+    const tokenScopes = new Set(ctx.auth.scope);
+    scopes = scopes.filter((s) => tokenScopes.has(s));
   }
-
-  const authorization = request.headers.get("authorization");
-  if (authorization && !/^Bearer\s+\S+/i.test(authorization)) {
-    return jsonRpcError(401, "The Authorization header must be `Bearer <your Roamify API token>`.");
+  if (props.via === "api-token") {
+    try {
+      environment = resolveEnvironment(request, env);
+    } catch (error) {
+      if (error instanceof EnvironmentError) return jsonRpcError(400, error.message);
+      throw error;
+    }
   }
 
   const server = createServer({
     environment,
+    scopes,
     ctx: {
       baseUrl: apiBaseUrl(environment, env),
-      authorization,
+      authorization: `Bearer ${props.roamifyToken}`,
       userAgent: `roamify-mcp/${VERSION}`,
     },
   });
@@ -86,34 +104,100 @@ async function handleMcp(request: Request, env: Env): Promise<Response> {
   }
 }
 
-export default {
+const apiHandler = {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext) {
+    // The provider sets ctx.props (from the grant or resolveExternalToken) and ctx.auth.
+    return withCors(await handleMcp(request, env, ctx as unknown as McpContext));
+  },
+};
+
+const defaultHandler = {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
-    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
-
-    if (MCP_PATHS.has(url.pathname)) return withCors(await handleMcp(request, env));
-
+    if (url.pathname === "/authorize") {
+      // The provider adds its helpers to env before calling this handler.
+      return handleAuthorize(request, env as Env & { OAUTH_PROVIDER: OAuthHelpers });
+    }
     if (url.pathname === "/health") return withCors(json({ status: "ok", version: VERSION }));
-
     if (url.pathname === "/" && request.method === "GET") {
       return withCors(
         json({
           name: "Roamify MCP server",
           version: VERSION,
           apiSpecVersion: SPEC_VERSION,
-          mcp: {
-            production: `${url.origin}/mcp`,
-            development: `${url.origin}/dev/mcp`,
-          },
+          mcp: { production: `${url.origin}/mcp`, development: `${url.origin}/mcp/dev` },
           apis: API_URLS,
-          auth: "Send your Roamify API token as `Authorization: Bearer <token>`.",
-          tools: tools.map((t) => t.name),
+          auth:
+            "OAuth: add the URL to your MCP client and sign in with your Roamify API token. " +
+            "Or send the token yourself as `Authorization: Bearer <token>`.",
+          scopes: SCOPES,
+          tools: allTools.map((t) => ({ name: t.name, scope: t.scope })),
           docs: "https://docs.getroamify.com",
           source: "https://github.com/RoamifyHQ/roamify-mcp",
         }),
       );
     }
-
     return withCors(json({ error: "Not found" }, 404));
   },
+};
+
+// The provider is bound to the origin it serves (mcp.roamify.io, workers.dev or
+// localhost), so tokens issued on one origin are never accepted on another.
+const providers = new Map<string, OAuthProvider<Env>>();
+
+function providerFor(origin: string): OAuthProvider<Env> {
+  let provider = providers.get(origin);
+  if (provider) return provider;
+  const resource = `${origin}/mcp`;
+  provider = new OAuthProvider<Env>({
+    apiRoute: "/mcp",
+    apiHandler,
+    defaultHandler,
+    authorizeEndpoint: "/authorize",
+    tokenEndpoint: "/oauth/token",
+    clientRegistrationEndpoint: "/oauth/register",
+    clientIdMetadataDocumentEnabled: true,
+    scopesSupported: [...SCOPES, "offline_access"],
+    resourceMetadata: {
+      resource,
+      authorization_servers: [origin],
+      resource_name: "Roamify",
+      resource_documentation: "https://github.com/RoamifyHQ/roamify-mcp#readme",
+    } as { resource: string; authorization_servers: string[] },
+    // Compatibility for clients that send a Roamify API token themselves
+    // (Claude Code, Cursor, scripts). The token goes only to the Roamify API.
+    resolveExternalToken: async ({ token, request }) => {
+      if (!/^[\x21-\x7e]{8,4096}$/.test(token)) return null;
+      const props: RoamifyProps = {
+        roamifyToken: token,
+        environment: "production", // replaced per request by resolveEnvironment()
+        scopes: headerScopes(request),
+        via: "api-token",
+      };
+      return { props, audience: resource };
+    },
+  });
+  providers.set(origin, provider);
+  return provider;
+}
+
+export default {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
+    const url = new URL(request.url);
+    // Cloudflare serves Workers over HTTPS only. `wrangler dev` can hand us an http://
+    // URL for the custom domain; treat every non-loopback host as https so OAuth URLs
+    // stay valid. Plain http stays only for localhost testing.
+    if (url.protocol === "http:" && !isLoopback(url.hostname)) {
+      url.protocol = "https:";
+      request = new Request(url, request);
+    }
+    const response = await providerFor(url.origin).fetch(request, env, ctx);
+    return url.pathname.startsWith("/mcp") || url.pathname.startsWith("/.well-known") ? withCors(response) : response;
+  },
 } satisfies ExportedHandler<Env>;
+
+function isLoopback(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  return host === "localhost" || host === "[::1]" || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host);
+}

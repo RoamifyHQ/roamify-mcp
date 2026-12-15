@@ -4,39 +4,23 @@ A [Model Context Protocol](https://modelcontextprotocol.io) server for the [Roam
 
 It runs on Cloudflare Workers at **https://mcp.roamify.io**.
 
-## Endpoints
+## Connect
 
-| URL | Roamify API |
-| --- | --- |
-| `https://mcp.roamify.io/mcp` | Production, `https://api.getroamify.com` |
-| `https://mcp.roamify.io/dev/mcp` | Development, `https://api-dev.getroamify.com` |
+The server address is **`https://mcp.roamify.io/mcp`**. It uses the Streamable HTTP transport and keeps no session state.
 
-You can also pick the environment with the `X-Roamify-Environment: production|development` header or `?environment=development` on the URL.
-
-The server uses the Streamable HTTP transport and is stateless: each request is handled on its own, and the server stores nothing.
-
-## Authentication
-
-Send your Roamify API token (called API Key in the Roamify Partner Portal) as:
-
-```
-Authorization: Bearer <your token>
-```
-
-The server passes your token straight to the Roamify API for each call. It never stores or logs it, and it holds no token of its own. Use a Production token with `/mcp` and a Development token with `/dev/mcp`.
-
-Listing tools works without a token, and so do the three tools for public data (health, eSIM countries, insurance countries).
-
-## Connect a client
+**Claude (claude.ai and Claude Desktop).** Open Settings, Connectors, Add custom connector, and paste `https://mcp.roamify.io/mcp`. Claude opens a Roamify sign-in page where you paste your API token from the [Partner Portal](https://partner.getroamify.com), pick Production or Development, and choose what Claude may do. No other setup is needed.
 
 **Claude Code**
 
 ```bash
-claude mcp add --transport http roamify https://mcp.roamify.io/mcp \
-  --header "Authorization: Bearer $ROAMIFY_API_KEY"
+claude mcp add --transport http roamify https://mcp.roamify.io/mcp
 ```
 
-**Cursor** (`~/.cursor/mcp.json`) or **VS Code** (`.vscode/mcp.json`, use `"servers"` and add `"type": "http"`)
+Then run `/mcp` in Claude Code and sign in when it asks.
+
+**Cursor, VS Code and other clients with OAuth support.** Add `https://mcp.roamify.io/mcp` as an HTTP server. The client opens the same sign-in page.
+
+**Clients without OAuth support, scripts and CI.** Send your token in the header instead and skip the sign-in:
 
 ```json
 {
@@ -49,39 +33,58 @@ claude mcp add --transport http roamify https://mcp.roamify.io/mcp \
 }
 ```
 
-**Claude Desktop and other clients that only run local servers**, through [`mcp-remote`](https://www.npmjs.com/package/mcp-remote):
+With a header token, pick Development with `https://mcp.roamify.io/mcp/dev`, the `X-Roamify-Environment: development` header or `?environment=development`, and limit what the client may do with `X-Roamify-Scopes: roamify:read roamify:order` (all scopes when left out).
 
-```json
-{
-  "mcpServers": {
-    "roamify": {
-      "command": "npx",
-      "args": ["-y", "mcp-remote", "https://mcp.roamify.io/mcp", "--header", "Authorization:${AUTH_HEADER}"],
-      "env": { "AUTH_HEADER": "Bearer YOUR_ROAMIFY_API_KEY" }
-    }
-  }
-}
-```
+## How sign-in works
 
-For Development, use `https://mcp.roamify.io/dev/mcp` and a Development token.
+The server is its own OAuth 2.1 authorization server, built on Cloudflare's [`workers-oauth-provider`](https://github.com/cloudflare/workers-oauth-provider). Clients register themselves (dynamic client registration, or a client ID metadata document), then send you to `/authorize`.
+
+On that page you paste your Roamify API token, choose the environment and tick the scopes. The server checks the token against the Roamify API (`GET /api/balance`) before it issues anything, and shows an error if Roamify rejects it. The client then gets its own access and refresh tokens, never your Roamify token. Your Roamify token is kept encrypted in Workers KV with the grant, so only a valid access token can unlock it. Revoke the grant by signing out in the client, or rotate the API key in the Partner Portal.
+
+With a header token, the server passes it to the Roamify API for each call and stores nothing.
+
+## Scopes
+
+| Scope | What it allows |
+| --- | --- |
+| `roamify:read` | Look up packages, orders, eSIMs, usage, balance, vouchers, refunds, insurance and exchange rates. Always on. |
+| `roamify:order` | Place eSIM, instant, top-up, voucher and insurance orders. These charge your Roamify balance. |
+| `roamify:manage` | Apply eSIM and insurance profiles, create install links, send install SMS, and create or cancel refund requests. |
+| `roamify:destructive` | Revoke vouchers. This can't be undone. |
+
+Tools outside the granted scopes are hidden from the client.
+
+## Safety
+
+- **Confirmation at call time.** Every tool outside `roamify:read` takes a `confirm` flag. Without `confirm: true` the server changes nothing and returns a summary for the assistant to show you, so the assistant has to ask before it orders, applies, refunds or revokes.
+- **No double orders.** Ordering tools require a `referenceId`. Roamify rejects a repeated `referenceId` with `409 Conflict`, so a retried call can't order twice. The tool description tells the assistant to look the order up instead of retrying with a new ID.
+- **Development environment.** Test everything against `api-dev.getroamify.com` with a Development token before you use Production.
 
 ## Tools
 
-There is one tool for each operation in the public API reference. Each tool's inputs, descriptions and docs link come from the OpenAPI spec in [RoamifyHQ/roamify-docs](https://github.com/RoamifyHQ/roamify-docs).
+45 tools: one for each operation in the public API reference, plus three that combine calls. Each API tool's inputs, descriptions and docs link come from the OpenAPI spec in [RoamifyHQ/roamify-docs](https://github.com/RoamifyHQ/roamify-docs).
 
-Read-only tools are marked `readOnlyHint`. Tools that charge your balance or change live data are marked `destructiveHint` and say so in their description, so clients ask you before running them.
+**Combined tools**
+
+| Tool | Scope | What it does |
+| --- | --- | --- |
+| `check_usage` | read | Data usage for up to 10 eSIMs in one call |
+| `diagnose_esim` | read | eSIM details, recent events, usage and package history in one call, for support questions |
+| `search_docs` | none | Searches the Roamify docs and returns matching sections with links. Works without a token. |
+
+In the tables below, "charges your balance" means `roamify:order`, "cannot be undone" on revoke means `roamify:destructive`, and every other write needs `roamify:manage`.
 
 **Health**
 
 | Tool | API call | Notes |
 | --- | --- | --- |
-| `get_health` | `GET /api/health` | no token needed |
+| `get_health` | `GET /api/health` | public data |
 
 **eSIM Catalog**
 
 | Tool | API call | Notes |
 | --- | --- | --- |
-| `get_esim_countries` | `GET /api/esim/countries` | no token needed |
+| `get_esim_countries` | `GET /api/esim/countries` | public data |
 | `get_esim_packages` | `GET /api/esim/packages` |  |
 | `get_compatible_devices` | `GET /api/compatible-devices` |  |
 
@@ -140,7 +143,7 @@ Read-only tools are marked `readOnlyHint`. Tools that charge your balance or cha
 
 | Tool | API call | Notes |
 | --- | --- | --- |
-| `get_insurance_countries` | `GET /api/insurance/countries` | no token needed |
+| `get_insurance_countries` | `GET /api/insurance/countries` | public data |
 | `get_insurance_packages` | `GET /api/insurance/packages` |  |
 | `get_insurance_package` | `GET /api/insurance/package` |  |
 | `get_insurance_order` | `GET /api/insurance/order` |  |
@@ -171,12 +174,12 @@ Requires Node.js 20 or later.
 
 ```bash
 npm install
-npm run dev          # local server at http://localhost:8787/mcp
-npm test             # unit and end-to-end tests (the Roamify API is mocked)
+npm run dev          # local server
+npm test             # unit and end-to-end tests, including the OAuth flow (the Roamify API is mocked)
 npm run typecheck
 ```
 
-Try it with the MCP Inspector: `npx @modelcontextprotocol/inspector`, then connect to `http://localhost:8787/mcp` with the Streamable HTTP transport and an `Authorization` header.
+Try it with the MCP Inspector: `npx @modelcontextprotocol/inspector`, then connect to the local `/mcp` URL with the Streamable HTTP transport and an `Authorization` header.
 
 ### Updating the tools when the API changes
 
@@ -196,7 +199,7 @@ The Worker is configured in `wrangler.jsonc` and served on the custom domain `mc
 
 **From GitHub Actions (recommended).** Add two repository secrets under Settings, Secrets and variables, Actions:
 
-- `CLOUDFLARE_API_TOKEN`: a Cloudflare API token made from the "Edit Cloudflare Workers" template, with access to the account and to the `roamify.io` zone.
+- `CLOUDFLARE_API_TOKEN`: a Cloudflare API token made from the "Edit Cloudflare Workers" template, with access to the account and to the `roamify.io` zone. The template includes Workers KV, which the first deploy uses to create the `OAUTH_KV` namespace.
 - `CLOUDFLARE_ACCOUNT_ID`: the account ID shown on the Cloudflare dashboard.
 
 Every push to `main` then runs the tests and deploys. You can also run the Deploy workflow by hand. Without the secrets, the deploy step is skipped.
@@ -208,7 +211,7 @@ npx wrangler login
 npm run deploy
 ```
 
-**Settings.** `DEFAULT_ENVIRONMENT` in `wrangler.jsonc` sets which API `/mcp` uses when the caller doesn't choose (default `production`). The server needs no secrets.
+**Settings.** `DEFAULT_ENVIRONMENT` in `wrangler.jsonc` sets which API a header-token caller gets on `/mcp` when it doesn't choose (default `production`). The `OAUTH_KV` namespace holds OAuth clients and grants and is created on the first deploy. The server needs no secrets.
 
 Workers Free covers 100,000 requests a day. Each MCP message is one request.
 
@@ -218,8 +221,10 @@ Workers Free covers 100,000 requests a day. Each MCP message is one request.
 openapi/openapi.json        copy of the public API spec from roamify-docs
 scripts/sync-spec.mjs       refreshes that copy
 scripts/generate-tools.mjs  turns the spec into src/generated/tools.ts
-src/index.ts                Worker entry: routing, CORS, MCP transport
-src/server.ts               MCP server: tool list and tool calls
+src/index.ts                Worker entry: OAuth provider, routing, CORS
+src/authorize.ts            Roamify sign-in and consent page
+src/server.ts               MCP server: tool list, scopes, confirmation, tool calls
+src/extra-tools.ts          check_usage, diagnose_esim, search_docs
 src/roamify.ts              builds and sends the Roamify API request
 src/environments.ts         Production and Development API URLs
 test/                       Vitest tests

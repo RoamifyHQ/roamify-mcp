@@ -1,42 +1,78 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "../src/index";
+import { allTools } from "../src/server";
+import { memoryKv } from "./helpers/kv";
 
-const env = { DEFAULT_ENVIRONMENT: "production" };
+const ORIGIN = "https://mcp.roamify.io";
+const GOOD_TOKEN = "rmf_live_good_token_123";
+const DOCS = [
+  "# Roamify - full documentation",
+  "---",
+  "<!-- source: https://docs.getroamify.com/guides/troubleshooting -->",
+  "",
+  "# Troubleshooting",
+  "",
+  "## eSIM not connecting",
+  "Turn on data roaming for the eSIM line and check that the APN is set. Restart the phone after installing.",
+  "---",
+  "<!-- source: https://docs.getroamify.com/errors -->",
+  "",
+  "# API errors",
+  "",
+  "## 409 Conflict",
+  "A 409 means the referenceId is already used. Look the order up before you retry.",
+].join("\n");
+
+let env: { OAUTH_KV: KVNamespace; DEFAULT_ENVIRONMENT: string };
 let upstream: Request[] = [];
+const ctx = { waitUntil: () => undefined, passThroughOnException: () => undefined } as unknown as ExecutionContext;
 
 beforeEach(() => {
+  env = { OAUTH_KV: memoryKv(), DEFAULT_ENVIRONMENT: "production" };
   upstream = [];
   vi.stubGlobal("fetch", async (input: Request) => {
+    const url = new URL(input.url);
+    if (url.host === "docs.getroamify.com") return new Response(DOCS);
     upstream.push(input);
-    if (new URL(input.url).pathname === "/api/balance" && input.headers.get("authorization") === "Bearer bad") {
-      return new Response(JSON.stringify({ error: "Not found" }), { status: 404 });
+    const auth = input.headers.get("authorization");
+    if (auth !== `Bearer ${GOOD_TOKEN}`) return Response.json({ error: "Not found" }, { status: 404 });
+    if (url.pathname === "/api/esim") {
+      return Response.json({ status: "success", data: { esimId: "e1", iccid: "8988000000000000001", status: "ACTIVE" } });
     }
-    return new Response(JSON.stringify({ status: "success", data: { path: new URL(input.url).pathname } }), {
-      headers: { "content-type": "application/json" },
-    });
+    return Response.json({ status: "success", data: { path: url.pathname, query: url.search } });
   });
 });
 afterEach(() => vi.unstubAllGlobals());
 
+const call = (request: Request) => worker.fetch(request, env as never, ctx);
+
 let id = 0;
-async function rpc(method: string, params: unknown, opts: { path?: string; headers?: Record<string, string> } = {}) {
-  const res = await worker.fetch(
-    new Request(`https://mcp.roamify.io${opts.path ?? "/mcp"}`, {
+async function rpc(
+  method: string,
+  params: unknown,
+  opts: { path?: string; headers?: Record<string, string>; token?: string | null } = {},
+) {
+  const token = opts.token === undefined ? GOOD_TOKEN : opts.token;
+  const res = await call(
+    new Request(`${ORIGIN}${opts.path ?? "/mcp"}`, {
       method: "POST",
       headers: {
         "content-type": "application/json",
         accept: "application/json, text/event-stream",
         "mcp-protocol-version": "2025-06-18",
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
         ...opts.headers,
       },
       body: JSON.stringify({ jsonrpc: "2.0", id: ++id, method, params }),
     }),
-    env,
   );
-  return { status: res.status, headers: res.headers, body: (await res.json()) as any };
+  const text = await res.text();
+  return { status: res.status, headers: res.headers, body: (text ? JSON.parse(text) : null) as any };
 }
 
-describe("worker", () => {
+const toolText = (body: any) => body.result.content[0].text as string;
+
+describe("with a Roamify API token in the header", () => {
   it("answers initialize with server info and the environment", async () => {
     const { status, body, headers } = await rpc("initialize", {
       protocolVersion: "2025-06-18",
@@ -49,39 +85,27 @@ describe("worker", () => {
     expect(headers.get("access-control-allow-origin")).toBe("*");
   });
 
-  it("lists all tools without a token", async () => {
+  it("lists every tool", async () => {
     const { body } = await rpc("tools/list", {});
-    expect(body.result.tools.length).toBe(42);
+    expect(body.result.tools.length).toBe(allTools.length);
+    const order = body.result.tools.find((t: any) => t.name === "create_esim_order");
+    expect(order.inputSchema.properties.confirm.type).toBe("boolean");
+    expect(order.inputSchema.required).toContain("referenceId");
   });
 
-  it("calls production by default with the caller's token", async () => {
-    const { body } = await rpc(
-      "tools/call",
-      { name: "get_esim_packages", arguments: { countryCode: "JP" } },
-      { headers: { authorization: "Bearer tok" } },
-    );
+  it("calls production by default and sends the caller's token", async () => {
+    const { body } = await rpc("tools/call", { name: "get_esim_packages", arguments: { countryCode: "JP" } });
     expect(body.result.isError).toBeUndefined();
     expect(upstream[0].url).toBe("https://api.getroamify.com/api/esim/packages?countryCode=JP");
-    expect(upstream[0].headers.get("authorization")).toBe("Bearer tok");
+    expect(upstream[0].headers.get("authorization")).toBe(`Bearer ${GOOD_TOKEN}`);
   });
 
-  it("uses Development for /dev/mcp, ?environment= and the header", async () => {
-    const call = { name: "get_balance", arguments: {} };
-    const auth = { authorization: "Bearer tok" };
-    await rpc("tools/call", call, { path: "/dev/mcp", headers: auth });
-    await rpc("tools/call", call, { path: "/mcp?environment=development", headers: auth });
-    await rpc("tools/call", call, { headers: { ...auth, "x-roamify-environment": "dev" } });
-    expect(upstream.map((r) => new URL(r.url).host)).toEqual([
-      "api-dev.getroamify.com",
-      "api-dev.getroamify.com",
-      "api-dev.getroamify.com",
-    ]);
-  });
-
-  it("accepts clients that only ask for JSON", async () => {
-    const { status, body } = await rpc("tools/list", {}, { headers: { accept: "application/json" } });
-    expect(status).toBe(200);
-    expect(body.result.tools.length).toBe(42);
+  it("uses Development for /mcp/dev, ?environment= and the header", async () => {
+    const params = { name: "get_balance", arguments: {} };
+    await rpc("tools/call", params, { path: "/mcp/dev" });
+    await rpc("tools/call", params, { path: "/mcp?environment=development" });
+    await rpc("tools/call", params, { headers: { "x-roamify-environment": "dev" } });
+    expect(upstream.map((r) => new URL(r.url).host)).toEqual(Array(3).fill("api-dev.getroamify.com"));
   });
 
   it("rejects an unknown environment", async () => {
@@ -89,39 +113,232 @@ describe("worker", () => {
     expect(status).toBe(400);
   });
 
-  it("explains a missing token without calling the API", async () => {
-    const { body } = await rpc("tools/call", { name: "get_balance", arguments: {} });
-    expect(body.result.isError).toBe(true);
-    expect(body.result.content[0].text).toContain("Authorization: Bearer");
+  it("asks for confirmation before ordering, then orders", async () => {
+    const args = { items: [{ packageId: "esim-japan-7days-1gb-all", quantity: 1 }], referenceId: "r-1" };
+    const first = await rpc("tools/call", { name: "create_esim_order", arguments: args });
+    expect(toolText(first.body)).toContain("Not done yet");
+    expect(toolText(first.body)).toContain("charges the partner's Roamify balance");
     expect(upstream).toHaveLength(0);
+
+    const second = await rpc("tools/call", { name: "create_esim_order", arguments: { ...args, confirm: true } });
+    expect(second.body.result.isError).toBeUndefined();
+    expect(upstream).toHaveLength(1);
+    expect(upstream[0].method).toBe("POST");
+    expect(await upstream[0].json()).toEqual(args);
   });
 
-  it("calls open endpoints without a token", async () => {
-    const { body } = await rpc("tools/call", { name: "get_esim_countries", arguments: {} });
-    expect(body.result.isError).toBeUndefined();
-    expect(upstream[0].headers.has("authorization")).toBe(false);
+  it("narrows tools with X-Roamify-Scopes", async () => {
+    const headers = { "x-roamify-scopes": "roamify:read" };
+    const { body } = await rpc("tools/list", {}, { headers });
+    const names = body.result.tools.map((t: any) => t.name);
+    expect(names).toContain("get_balance");
+    expect(names).not.toContain("create_esim_order");
+    const denied = await rpc("tools/call", { name: "create_esim_order", arguments: {} }, { headers });
+    expect(denied.body.result.isError).toBe(true);
+    expect(toolText(denied.body)).toContain("roamify:order");
   });
 
   it("passes API errors back as tool errors", async () => {
-    const { body } = await rpc(
-      "tools/call",
-      { name: "get_balance", arguments: {} },
-      { headers: { authorization: "Bearer bad" } },
-    );
+    const { body } = await rpc("tools/call", { name: "get_balance", arguments: {} }, { token: "wrong_token_abc" });
     expect(body.result.isError).toBe(true);
-    expect(body.result.content[0].text).toContain("HTTP 404");
+    expect(toolText(body)).toContain("HTTP 404");
   });
 
-  it("rejects an Authorization header that is not a bearer token", async () => {
-    const { status } = await rpc("tools/list", {}, { headers: { authorization: "Basic xyz" } });
-    expect(status).toBe(401);
+  it("accepts clients that only ask for JSON", async () => {
+    const { status, body } = await rpc("tools/list", {}, { headers: { accept: "application/json" } });
+    expect(status).toBe(200);
+    expect(body.result.tools.length).toBe(allTools.length);
+  });
+});
+
+describe("combined tools", () => {
+  it("check_usage checks several eSIMs at once", async () => {
+    const { body } = await rpc("tools/call", { name: "check_usage", arguments: { iccids: ["111", "222", "111"] } });
+    const result = JSON.parse(toolText(body));
+    expect(result.map((r: any) => r.iccid)).toEqual(["111", "222"]);
+    expect(upstream.map((r) => new URL(r.url).search)).toEqual(["?iccid=111", "?iccid=222"]);
   });
 
-  it("returns 405 for GET on the MCP endpoint and serves info and health", async () => {
-    expect((await worker.fetch(new Request("https://mcp.roamify.io/mcp"), env)).status).toBe(405);
-    const info = (await (await worker.fetch(new Request("https://mcp.roamify.io/"), env)).json()) as any;
-    expect(info.mcp.development).toBe("https://mcp.roamify.io/dev/mcp");
-    expect((await worker.fetch(new Request("https://mcp.roamify.io/health"), env)).status).toBe(200);
-    expect((await worker.fetch(new Request("https://mcp.roamify.io/nope"), env)).status).toBe(404);
+  it("check_usage refuses more than 10", async () => {
+    const iccids = Array.from({ length: 11 }, (_, i) => String(i));
+    const { body } = await rpc("tools/call", { name: "check_usage", arguments: { iccids } });
+    expect(body.result.isError).toBe(true);
+  });
+
+  it("diagnose_esim gathers details, events, usage and history", async () => {
+    const { body } = await rpc("tools/call", { name: "diagnose_esim", arguments: { esimId: "e1" } });
+    const result = JSON.parse(toolText(body));
+    expect(result.esim.ok).toBe(true);
+    expect(upstream.map((r) => new URL(r.url).pathname).sort()).toEqual(
+      ["/api/esim", "/api/esim/events", "/api/esim/history", "/api/esim/usage"].sort(),
+    );
+    const usage = upstream.find((r) => new URL(r.url).pathname === "/api/esim/usage")!;
+    expect(new URL(usage.url).searchParams.get("iccid")).toBe("8988000000000000001");
+  });
+
+  it("search_docs finds matching sections with links", async () => {
+    const { body } = await rpc("tools/call", { name: "search_docs", arguments: { query: "esim not connecting roaming" } });
+    const hits = JSON.parse(toolText(body));
+    expect(hits[0].url).toBe("https://docs.getroamify.com/guides/troubleshooting#esim-not-connecting");
+    expect(hits[0].text).toContain("data roaming");
+  });
+});
+
+describe("OAuth", () => {
+  async function pkce() {
+    const verifier = "v".repeat(20) + crypto.randomUUID() + crypto.randomUUID();
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
+    const challenge = btoa(String.fromCharCode(...new Uint8Array(digest)))
+      .replace(/\+/g, "-")
+      .replace(/\//g, "_")
+      .replace(/=+$/, "");
+    return { verifier, challenge };
+  }
+
+  async function register() {
+    const res = await call(
+      new Request(`${ORIGIN}/oauth/register`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          client_name: "Test Client",
+          redirect_uris: ["https://client.example/callback"],
+          token_endpoint_auth_method: "none",
+          grant_types: ["authorization_code", "refresh_token"],
+          response_types: ["code"],
+        }),
+      }),
+    );
+    expect(res.status).toBe(201);
+    return ((await res.json()) as { client_id: string }).client_id;
+  }
+
+  async function openConsent(clientId: string, challenge: string, resource = `${ORIGIN}/mcp`) {
+    const url = new URL(`${ORIGIN}/authorize`);
+    url.search = new URLSearchParams({
+      response_type: "code",
+      client_id: clientId,
+      redirect_uri: "https://client.example/callback",
+      code_challenge: challenge,
+      code_challenge_method: "S256",
+      state: "xyz",
+      resource,
+      scope: "roamify:read",
+    }).toString();
+    const res = await call(new Request(url));
+    const html = await res.text();
+    const handle = html.match(/name="handle" value="([^"]+)"/)?.[1];
+    const cookie = res.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+    return { res, html, handle: handle!, cookie };
+  }
+
+  async function submit(handle: string, cookie: string, fields: Record<string, string | string[]>) {
+    const form = new URLSearchParams({ handle, decision: "approve" });
+    for (const [k, v] of Object.entries(fields)) for (const x of [v].flat()) form.append(k, x);
+    return call(
+      new Request(`${ORIGIN}/authorize`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded", cookie, origin: ORIGIN },
+        body: form,
+      }),
+    );
+  }
+
+  it("publishes discovery metadata and challenges a request without a token", async () => {
+    const res = await call(new Request(`${ORIGIN}/mcp`, { method: "POST", body: "{}" }));
+    expect(res.status).toBe(401);
+    expect(res.headers.get("www-authenticate")).toContain("resource_metadata=");
+
+    const pr = (await (await call(new Request(`${ORIGIN}/.well-known/oauth-protected-resource/mcp`))).json()) as any;
+    expect(pr.resource).toBe(`${ORIGIN}/mcp`);
+    expect(pr.authorization_servers).toEqual([ORIGIN]);
+
+    const as = (await (await call(new Request(`${ORIGIN}/.well-known/oauth-authorization-server`))).json()) as any;
+    expect(as.registration_endpoint).toBe(`${ORIGIN}/oauth/register`);
+    expect(as.scopes_supported).toEqual(expect.arrayContaining(["roamify:read", "roamify:order"]));
+  });
+
+  it("signs in with an API token, then calls the API with it", async () => {
+    const clientId = await register();
+    const { verifier, challenge } = await pkce();
+    const { res, html, handle, cookie } = await openConsent(clientId, challenge);
+    expect(res.status).toBe(200);
+    expect(html).toContain("Test Client");
+    expect(html).toContain("client.example");
+
+    const approved = await submit(handle, cookie, {
+      token: GOOD_TOKEN,
+      environment: "development",
+      scope: ["roamify:read"],
+    });
+    expect(approved.status).toBe(302);
+    // The token was checked against the Development API before the grant.
+    expect(upstream[0].url).toBe("https://api-dev.getroamify.com/api/balance");
+    const location = new URL(approved.headers.get("location")!);
+    expect(location.origin + location.pathname).toBe("https://client.example/callback");
+    expect(location.searchParams.get("state")).toBe("xyz");
+
+    const tokenRes = await call(
+      new Request(`${ORIGIN}/oauth/token`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          grant_type: "authorization_code",
+          code: location.searchParams.get("code")!,
+          redirect_uri: "https://client.example/callback",
+          client_id: clientId,
+          code_verifier: verifier,
+          resource: `${ORIGIN}/mcp`,
+        }),
+      }),
+    );
+    expect(tokenRes.status).toBe(200);
+    const { access_token } = (await tokenRes.json()) as any;
+    expect(access_token).not.toContain(GOOD_TOKEN);
+
+    upstream = [];
+    const list = await rpc("tools/list", {}, { token: access_token });
+    const names = list.body.result.tools.map((t: any) => t.name);
+    expect(names).toContain("get_balance");
+    expect(names).not.toContain("create_esim_order");
+
+    const init = await rpc(
+      "initialize",
+      { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } },
+      { token: access_token },
+    );
+    expect(init.body.result.instructions).toContain("development environment");
+
+    const balance = await rpc("tools/call", { name: "get_balance", arguments: {} }, { token: access_token });
+    expect(balance.body.result.isError).toBeUndefined();
+    expect(upstream[0].url).toBe("https://api-dev.getroamify.com/api/balance");
+    expect(upstream[0].headers.get("authorization")).toBe(`Bearer ${GOOD_TOKEN}`);
+  });
+
+  it("shows an error and keeps the form when the token is wrong", async () => {
+    const clientId = await register();
+    const { challenge } = await pkce();
+    const { handle, cookie } = await openConsent(clientId, challenge);
+    const res = await submit(handle, cookie, { token: "not_the_right_token", environment: "production" });
+    expect(res.status).toBe(400);
+    const html = await res.text();
+    expect(html).toContain("accept that token for Production");
+    expect(html).not.toContain("not_the_right_token");
+    expect(html).toMatch(/name="handle" value="[^"]+"/);
+  });
+
+  it("lets the person pick the environment, Production by default", async () => {
+    const clientId = await register();
+    const { challenge } = await pkce();
+    const { html } = await openConsent(clientId, challenge);
+    expect(html).toMatch(/value="production" checked/);
+    expect(html).toMatch(/value="development"/);
+  });
+
+  it("serves info, health and 404", async () => {
+    const info = (await (await call(new Request(`${ORIGIN}/`))).json()) as any;
+    expect(info.mcp.development).toBe(`${ORIGIN}/mcp/dev`);
+    expect((await call(new Request(`${ORIGIN}/health`))).status).toBe(200);
+    expect((await call(new Request(`${ORIGIN}/nope`))).status).toBe(404);
   });
 });

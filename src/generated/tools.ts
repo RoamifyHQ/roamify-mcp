@@ -17,6 +17,7 @@ export const tools: ToolDefinition[] = [
     "bodyParams": [],
     "bodyMode": "none",
     "needsAuth": false,
+    "scope": "roamify:read",
     "tag": "Health",
     "annotations": {
       "title": "Health check",
@@ -42,6 +43,7 @@ export const tools: ToolDefinition[] = [
     "bodyParams": [],
     "bodyMode": "none",
     "needsAuth": false,
+    "scope": "roamify:read",
     "tag": "eSIM Catalog",
     "annotations": {
       "title": "Get eSIM supported countries",
@@ -85,6 +87,7 @@ export const tools: ToolDefinition[] = [
     "bodyParams": [],
     "bodyMode": "none",
     "needsAuth": true,
+    "scope": "roamify:read",
     "tag": "eSIM Catalog",
     "annotations": {
       "title": "Get eSIM packages",
@@ -152,6 +155,7 @@ export const tools: ToolDefinition[] = [
     "bodyParams": [],
     "bodyMode": "none",
     "needsAuth": true,
+    "scope": "roamify:read",
     "tag": "eSIM Catalog",
     "annotations": {
       "title": "Get eSIM compatible devices",
@@ -178,6 +182,7 @@ export const tools: ToolDefinition[] = [
     "bodyParams": [],
     "bodyMode": "none",
     "needsAuth": true,
+    "scope": "roamify:read",
     "tag": "Orders",
     "annotations": {
       "title": "Get eSIM order",
@@ -213,6 +218,7 @@ export const tools: ToolDefinition[] = [
     ],
     "bodyMode": "flat",
     "needsAuth": true,
+    "scope": "roamify:order",
     "tag": "Orders",
     "annotations": {
       "title": "Create eSIM order",
@@ -247,11 +253,12 @@ export const tools: ToolDefinition[] = [
         },
         "referenceId": {
           "type": "string",
-          "description": "Your custom reference ID for the order, if needed."
+          "description": "Your unique ID for this order, for example a UUID. Required here so a retry can never order twice: Roamify rejects a referenceId it has already seen with HTTP 409. If a call times out or returns 409, look the order up with get_esim_order before trying again, and reuse the same referenceId on a retry."
         }
       },
       "required": [
-        "items"
+        "items",
+        "referenceId"
       ],
       "additionalProperties": false
     }
@@ -271,6 +278,7 @@ export const tools: ToolDefinition[] = [
     ],
     "bodyMode": "flat",
     "needsAuth": true,
+    "scope": "roamify:order",
     "tag": "Orders",
     "annotations": {
       "title": "Create top-up order",
@@ -292,12 +300,13 @@ export const tools: ToolDefinition[] = [
         },
         "referenceId": {
           "type": "string",
-          "description": "Your custom reference ID for the top-up order, if needed."
+          "description": "Your unique ID for this order, for example a UUID. Required here so a retry can never order twice: Roamify rejects a referenceId it has already seen with HTTP 409. If a call times out or returns 409, look the order up with get_esim_order before trying again, and reuse the same referenceId on a retry."
         }
       },
       "required": [
         "iccid",
-        "packageId"
+        "packageId",
+        "referenceId"
       ],
       "additionalProperties": false
     }
@@ -316,6 +325,7 @@ export const tools: ToolDefinition[] = [
     ],
     "bodyMode": "flat",
     "needsAuth": true,
+    "scope": "roamify:order",
     "tag": "Orders",
     "annotations": {
       "title": "Create instant eSIM order",
@@ -350,11 +360,12 @@ export const tools: ToolDefinition[] = [
         },
         "referenceId": {
           "type": "string",
-          "description": "Your custom reference ID for the order, if needed."
+          "description": "Your unique ID for this order, for example a UUID. Required here so a retry can never order twice: Roamify rejects a referenceId it has already seen with HTTP 409. If a call times out or returns 409, look the order up with get_esim_order before trying again, and reuse the same referenceId on a retry."
         }
       },
       "required": [
-        "items"
+        "items",
+        "referenceId"
       ],
       "additionalProperties": false
     }
@@ -374,6 +385,7 @@ export const tools: ToolDefinition[] = [
     "bodyParams": [],
     "bodyMode": "none",
     "needsAuth": true,
+    "scope": "roamify:read",
     "tag": "Orders",
     "annotations": {
       "title": "Get eSIM orders",
@@ -423,6 +435,7 @@ export const tools: ToolDefinition[] = [
     ],
     "bodyMode": "flat",
     "needsAuth": true,
+    "scope": "roamify:manage",
     "tag": "eSIMs",
     "annotations": {
       "title": "Generate eSIM profile",
@@ -466,6 +479,7 @@ export const tools: ToolDefinition[] = [
     "bodyParams": [],
     "bodyMode": "none",
     "needsAuth": true,
+    "scope": "roamify:read",
     "tag": "eSIMs",
     "annotations": {
       "title": "Get eSIM usage",
@@ -499,6 +513,7 @@ export const tools: ToolDefinition[] = [
     "bodyParams": [],
     "bodyMode": "none",
     "needsAuth": true,
+    "scope": "roamify:read",
     "tag": "eSIMs",
     "annotations": {
       "title": "Get eSIM usage details",
@@ -536,6 +551,7 @@ export const tools: ToolDefinition[] = [
     "bodyParams": [],
     "bodyMode": "none",
     "needsAuth": true,
+    "scope": "roamify:read",
     "tag": "eSIMs",
     "annotations": {
       "title": "Get eSIM compatible top-ups",
@@ -585,6 +601,7 @@ export const tools: ToolDefinition[] = [
     "bodyParams": [],
     "bodyMode": "none",
     "needsAuth": true,
+    "scope": "roamify:read",
     "tag": "eSIMs",
     "annotations": {
       "title": "Get eSIM packages history",
@@ -619,6 +636,7 @@ export const tools: ToolDefinition[] = [
     "bodyParams": [],
     "bodyMode": "none",
     "needsAuth": true,
+    "scope": "roamify:read",
     "tag": "eSIMs",
     "annotations": {
       "title": "Get eSIM by ICCID or eSIM ID",
@@ -655,6 +673,7 @@ export const tools: ToolDefinition[] = [
     "bodyParams": [],
     "bodyMode": "none",
     "needsAuth": true,
+    "scope": "roamify:read",
     "tag": "eSIMs",
     "annotations": {
       "title": "Get eSIMs list",
@@ -703,6 +722,7 @@ export const tools: ToolDefinition[] = [
     ],
     "bodyMode": "flat",
     "needsAuth": true,
+    "scope": "roamify:manage",
     "tag": "eSIMs",
     "annotations": {
       "title": "Send SMS",
@@ -744,6 +764,7 @@ export const tools: ToolDefinition[] = [
     ],
     "bodyMode": "flat",
     "needsAuth": true,
+    "scope": "roamify:manage",
     "tag": "eSIMs",
     "annotations": {
       "title": "Generate eSIMs Link",
@@ -781,6 +802,7 @@ export const tools: ToolDefinition[] = [
     "bodyParams": [],
     "bodyMode": "none",
     "needsAuth": true,
+    "scope": "roamify:read",
     "tag": "eSIMs",
     "annotations": {
       "title": "Get eSIM events",
@@ -817,6 +839,7 @@ export const tools: ToolDefinition[] = [
     "bodyParams": [],
     "bodyMode": "none",
     "needsAuth": true,
+    "scope": "roamify:read",
     "tag": "Balance",
     "annotations": {
       "title": "Get account balance",
@@ -845,6 +868,7 @@ export const tools: ToolDefinition[] = [
     "bodyParams": [],
     "bodyMode": "none",
     "needsAuth": true,
+    "scope": "roamify:read",
     "tag": "Vouchers",
     "annotations": {
       "title": "Get vouchers",
@@ -896,6 +920,7 @@ export const tools: ToolDefinition[] = [
     ],
     "bodyMode": "flat",
     "needsAuth": true,
+    "scope": "roamify:order",
     "tag": "Vouchers",
     "annotations": {
       "title": "Create vouchers",
@@ -920,7 +945,7 @@ export const tools: ToolDefinition[] = [
         },
         "referenceId": {
           "type": "string",
-          "description": "Your own identifier for this batch. It must not have been used for a previous batch."
+          "description": "Your unique ID for this order, for example a UUID. Required here so a retry can never order twice: Roamify rejects a referenceId it has already seen with HTTP 409. If a call times out or returns 409, look the order up with list_vouchers before trying again, and reuse the same referenceId on a retry."
         },
         "notes": {
           "type": "string",
@@ -928,7 +953,8 @@ export const tools: ToolDefinition[] = [
         }
       },
       "required": [
-        "packageId"
+        "packageId",
+        "referenceId"
       ],
       "additionalProperties": false
     }
@@ -946,6 +972,7 @@ export const tools: ToolDefinition[] = [
     "bodyParams": [],
     "bodyMode": "none",
     "needsAuth": true,
+    "scope": "roamify:read",
     "tag": "Vouchers",
     "annotations": {
       "title": "Get voucher",
@@ -979,6 +1006,7 @@ export const tools: ToolDefinition[] = [
     "bodyParams": [],
     "bodyMode": "none",
     "needsAuth": true,
+    "scope": "roamify:read",
     "tag": "Vouchers",
     "annotations": {
       "title": "Get voucher by code",
@@ -1012,6 +1040,7 @@ export const tools: ToolDefinition[] = [
     "bodyParams": [],
     "bodyMode": "none",
     "needsAuth": true,
+    "scope": "roamify:destructive",
     "tag": "Vouchers",
     "annotations": {
       "title": "Revoke voucher",
@@ -1049,6 +1078,7 @@ export const tools: ToolDefinition[] = [
     "bodyParams": [],
     "bodyMode": "none",
     "needsAuth": true,
+    "scope": "roamify:read",
     "tag": "Refunds",
     "annotations": {
       "title": "Get a refund request",
@@ -1091,6 +1121,7 @@ export const tools: ToolDefinition[] = [
     ],
     "bodyMode": "flat",
     "needsAuth": true,
+    "scope": "roamify:manage",
     "tag": "Refunds",
     "annotations": {
       "title": "Create a refund request",
@@ -1154,6 +1185,7 @@ export const tools: ToolDefinition[] = [
     ],
     "bodyMode": "flat",
     "needsAuth": true,
+    "scope": "roamify:manage",
     "tag": "Refunds",
     "annotations": {
       "title": "Create refund requests in bulk",
@@ -1246,6 +1278,7 @@ export const tools: ToolDefinition[] = [
     "bodyParams": [],
     "bodyMode": "none",
     "needsAuth": true,
+    "scope": "roamify:read",
     "tag": "Refunds",
     "annotations": {
       "title": "List refund requests",
@@ -1301,6 +1334,7 @@ export const tools: ToolDefinition[] = [
     "bodyParams": [],
     "bodyMode": "none",
     "needsAuth": true,
+    "scope": "roamify:manage",
     "tag": "Refunds",
     "annotations": {
       "title": "Cancel a refund request",
@@ -1335,6 +1369,7 @@ export const tools: ToolDefinition[] = [
     "bodyParams": [],
     "bodyMode": "none",
     "needsAuth": false,
+    "scope": "roamify:read",
     "tag": "Insurance",
     "annotations": {
       "title": "Get insurance countries",
@@ -1374,6 +1409,7 @@ export const tools: ToolDefinition[] = [
     "bodyParams": [],
     "bodyMode": "none",
     "needsAuth": true,
+    "scope": "roamify:read",
     "tag": "Insurance",
     "annotations": {
       "title": "Get insurance packages",
@@ -1426,6 +1462,7 @@ export const tools: ToolDefinition[] = [
     "bodyParams": [],
     "bodyMode": "none",
     "needsAuth": true,
+    "scope": "roamify:read",
     "tag": "Insurance",
     "annotations": {
       "title": "Get a single insurance package",
@@ -1460,6 +1497,7 @@ export const tools: ToolDefinition[] = [
     "bodyParams": [],
     "bodyMode": "none",
     "needsAuth": true,
+    "scope": "roamify:read",
     "tag": "Insurance",
     "annotations": {
       "title": "Get insurance order",
@@ -1495,6 +1533,7 @@ export const tools: ToolDefinition[] = [
     ],
     "bodyMode": "flat",
     "needsAuth": true,
+    "scope": "roamify:order",
     "tag": "Insurance",
     "annotations": {
       "title": "Create insurance order",
@@ -1532,11 +1571,12 @@ export const tools: ToolDefinition[] = [
         },
         "referenceId": {
           "type": "string",
-          "description": "Your custom reference ID for the order, if needed. Must be unique across your orders."
+          "description": "Your unique ID for this order, for example a UUID. Required here so a retry can never order twice: Roamify rejects a referenceId it has already seen with HTTP 409. If a call times out or returns 409, look the order up with get_insurance_order before trying again, and reuse the same referenceId on a retry."
         }
       },
       "required": [
-        "items"
+        "items",
+        "referenceId"
       ],
       "additionalProperties": false
     }
@@ -1555,6 +1595,7 @@ export const tools: ToolDefinition[] = [
     "bodyParams": [],
     "bodyMode": "none",
     "needsAuth": true,
+    "scope": "roamify:read",
     "tag": "Insurance",
     "annotations": {
       "title": "Get insurance orders",
@@ -1595,6 +1636,7 @@ export const tools: ToolDefinition[] = [
     ],
     "bodyMode": "flat",
     "needsAuth": true,
+    "scope": "roamify:manage",
     "tag": "Insurance",
     "annotations": {
       "title": "Apply insurance",
@@ -1693,6 +1735,7 @@ export const tools: ToolDefinition[] = [
     "bodyParams": [],
     "bodyMode": "none",
     "needsAuth": true,
+    "scope": "roamify:read",
     "tag": "Insurance",
     "annotations": {
       "title": "Get insurance policy",
@@ -1728,6 +1771,7 @@ export const tools: ToolDefinition[] = [
     "bodyParams": [],
     "bodyMode": "none",
     "needsAuth": true,
+    "scope": "roamify:read",
     "tag": "Insurance",
     "annotations": {
       "title": "Get insurance policies",
@@ -1765,6 +1809,7 @@ export const tools: ToolDefinition[] = [
     "bodyParams": [],
     "bodyMode": "none",
     "needsAuth": true,
+    "scope": "roamify:read",
     "tag": "Exchange Rates",
     "annotations": {
       "title": "Get supported currencies",
@@ -1795,6 +1840,7 @@ export const tools: ToolDefinition[] = [
     "bodyParams": [],
     "bodyMode": "none",
     "needsAuth": true,
+    "scope": "roamify:read",
     "tag": "Exchange Rates",
     "annotations": {
       "title": "Get exchange rates",
@@ -1854,6 +1900,7 @@ export const tools: ToolDefinition[] = [
     "bodyParams": [],
     "bodyMode": "none",
     "needsAuth": true,
+    "scope": "roamify:read",
     "tag": "Affiliate",
     "annotations": {
       "title": "Get affiliate links",

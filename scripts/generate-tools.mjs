@@ -27,6 +27,36 @@ const SPENDS_BALANCE = new Set([
 ]);
 const HARD_TO_UNDO = new Set(["revokeVoucher", "applyEsimProfile", "applyInsurance", "sendEsimSms"]);
 
+// OAuth scope each write operation needs. Every GET needs only roamify:read.
+// roamify:order  - anything that charges the balance
+// roamify:manage - changes to existing eSIMs, policies and refunds
+// roamify:destructive - steps that cancel something for good
+const WRITE_SCOPES = {
+  createEsimOrder: "roamify:order",
+  createInstantEsimOrder: "roamify:order",
+  createTopUpOrder: "roamify:order",
+  createVouchers: "roamify:order",
+  createInsuranceOrder: "roamify:order",
+  applyEsimProfile: "roamify:manage",
+  applyInsurance: "roamify:manage",
+  createEsimLink: "roamify:manage",
+  sendEsimSms: "roamify:manage",
+  createRefundRequest: "roamify:manage",
+  createBulkRefundRequests: "roamify:manage",
+  cancelRefundRequest: "roamify:manage",
+  revokeVoucher: "roamify:destructive",
+};
+
+// Roamify rejects a repeated referenceId with 409 on these, so requiring one
+// makes a retried call safe: it can never place the order twice.
+const IDEMPOTENT_BY_REFERENCE = {
+  createEsimOrder: "get_esim_order",
+  createInstantEsimOrder: "get_esim_order",
+  createTopUpOrder: "get_esim_order",
+  createVouchers: "list_vouchers",
+  createInsuranceOrder: "get_insurance_order",
+};
+
 function snake(id) {
   return id
     .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
@@ -132,6 +162,25 @@ for (const [path, item] of Object.entries(spec.paths)) {
       }
     }
 
+    const lookupTool = IDEMPOTENT_BY_REFERENCE[op.operationId];
+    if (lookupTool) {
+      if (!properties.referenceId) throw new Error(`${name}: expected a referenceId input`);
+      properties.referenceId = {
+        ...properties.referenceId,
+        description:
+          "Your unique ID for this order, for example a UUID. Required here so a retry can never order twice: " +
+          "Roamify rejects a referenceId it has already seen with HTTP 409. If a call times out or returns 409, " +
+          `look the order up with ${lookupTool} before trying again, and reuse the same referenceId on a retry.`,
+      };
+      required.push("referenceId");
+    }
+
+    let scope = "roamify:read";
+    if (method !== "get") {
+      scope = WRITE_SCOPES[op.operationId];
+      if (!scope) throw new Error(`${name}: write operation has no scope in WRITE_SCOPES`);
+    }
+
     const hints = { readOnlyHint: method === "get", openWorldHint: true };
     let warning = "";
     if (SPENDS_BALANCE.has(op.operationId)) {
@@ -171,6 +220,7 @@ for (const [path, item] of Object.entries(spec.paths)) {
       bodyParams,
       bodyMode,
       needsAuth,
+      scope,
       tag: op.tags?.[0] ?? "Other",
       annotations: { title: oneLine(op.summary), ...hints },
       inputSchema: {

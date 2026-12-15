@@ -1,3 +1,6 @@
+export const SCOPES = ["roamify:read", "roamify:order", "roamify:manage", "roamify:destructive"] as const;
+export type Scope = (typeof SCOPES)[number];
+
 export interface ToolDefinition {
   name: string;
   title: string;
@@ -10,6 +13,8 @@ export interface ToolDefinition {
   /** "flat": body fields are top-level tool inputs. "wrapped": the body is the `body` input. */
   bodyMode: "none" | "flat" | "wrapped";
   needsAuth: boolean;
+  /** OAuth scope a caller needs to see and call this tool. */
+  scope: Scope;
   tag: string;
   annotations: {
     title: string;
@@ -26,7 +31,17 @@ export interface ToolDefinition {
   };
 }
 
+/** What the MCP endpoint knows about the caller, from OAuth or from a raw API token. */
+export interface RoamifyProps {
+  /** The partner's Roamify API token. Kept only in the provider's encrypted grant props. */
+  roamifyToken: string;
+  environment: "production" | "development";
+  scopes: Scope[];
+  via: "oauth" | "api-token";
+}
+
 export interface Env {
+  OAUTH_KV: KVNamespace;
   /** "production" or "development". Used when the caller does not choose. */
   DEFAULT_ENVIRONMENT?: string;
   /** Optional overrides of the API base URLs, mainly for tests. */

@@ -5,72 +5,145 @@ import {
   ListToolsRequestSchema,
   type CallToolResult,
 } from "@modelcontextprotocol/sdk/types.js";
-import { tools } from "./generated/tools";
+import { tools as apiTools } from "./generated/tools";
+import { extraTools, type ExtraTool } from "./extra-tools";
 import { callApi, ToolInputError, type CallContext } from "./roamify";
 import type { Environment } from "./environments";
+import type { Scope, ToolDefinition } from "./types";
 import { VERSION } from "./version";
 
 /** Tool results longer than this are cut, so they fit in a model's context. */
 export const MAX_RESULT_CHARS = 100_000;
 
-const toolsByName = new Map(tools.map((t) => [t.name, t]));
+export type AnyTool = (ToolDefinition & { kind: "api" }) | (ExtraTool & { kind: "extra" });
+
+export const allTools: AnyTool[] = [
+  ...apiTools.map((t) => ({ ...t, kind: "api" as const })),
+  ...extraTools.map((t) => ({ ...t, kind: "extra" as const })),
+];
+
+/** Write tools take a `confirm` input: without `confirm: true` they only describe what they would do. */
+export function needsConfirm(tool: AnyTool): boolean {
+  return tool.scope !== "roamify:read";
+}
+
+const CONFIRM_PROPERTY = {
+  type: "boolean",
+  description:
+    "Set to true only after the user has seen what this call will do and said yes. Without it the call " +
+    "changes nothing and returns a summary to show the user.",
+};
+
+function listedSchema(tool: AnyTool) {
+  if (!needsConfirm(tool)) return tool.inputSchema;
+  return { ...tool.inputSchema, properties: { ...tool.inputSchema.properties, confirm: CONFIRM_PROPERTY } };
+}
 
 function text(value: string, isError = false): CallToolResult {
   return { content: [{ type: "text", text: value }], ...(isError ? { isError: true } : {}) };
 }
 
-export function createServer(options: { environment: Environment; ctx: CallContext }): Server {
-  const { environment, ctx } = options;
+function render(value: unknown): string {
+  let out = typeof value === "string" ? value : JSON.stringify(value, null, 2);
+  if (out.length > MAX_RESULT_CHARS) {
+    out =
+      out.slice(0, MAX_RESULT_CHARS) +
+      `\n\n[Cut at ${MAX_RESULT_CHARS} characters. Use the tool's filters, such as country or limit, to get a smaller result.]`;
+  }
+  return out;
+}
+
+function preview(tool: AnyTool, args: Record<string, unknown>): CallToolResult {
+  const what = tool.kind === "api" ? `${tool.method} ${tool.path}` : tool.name;
+  const warning =
+    tool.scope === "roamify:order"
+      ? "This charges the partner's Roamify balance."
+      : tool.scope === "roamify:destructive"
+        ? "This cannot be undone."
+        : "This changes live data.";
+  return text(
+    [
+      `Not done yet: ${tool.title} needs the user's confirmation. ${warning}`,
+      `It would call ${what} with:`,
+      JSON.stringify(args, null, 2),
+      `Show this to the user. If they say yes, call ${tool.name} again with the same inputs and "confirm": true.`,
+    ].join("\n"),
+  );
+}
+
+export interface ServerOptions {
+  environment: Environment;
+  scopes: Scope[];
+  ctx: CallContext;
+}
+
+export function createServer({ environment, scopes, ctx }: ServerOptions): Server {
+  const granted = new Set<Scope>(scopes);
+  const visible = allTools.filter((t) => granted.has(t.scope));
+  const byName = new Map(visible.map((t) => [t.name, t]));
+  const hiddenScopes = [...new Set(allTools.filter((t) => !granted.has(t.scope)).map((t) => t.scope))];
+
   const server = new Server(
     { name: "roamify", title: "Roamify", version: VERSION },
     {
       capabilities: { tools: {} },
       jsonSchemaValidator: new CfWorkerJsonSchemaValidator(),
-      instructions:
-        `Tools for the Roamify partner API (eSIMs, top-ups, vouchers, refunds, travel insurance, ` +
-        `exchange rates). This connection uses the ${environment} environment (${ctx.baseUrl}). ` +
-        `Calls use the caller's own Roamify API token. Tools that place orders charge the partner's ` +
-        `balance: confirm with the user first. Docs: https://docs.getroamify.com`,
+      instructions: [
+        `Tools for the Roamify partner API: eSIM plans, orders, top-ups, usage, vouchers, refunds, travel insurance ` +
+          `and exchange rates. This connection uses the ${environment} environment (${ctx.baseUrl}).`,
+        `Tools that order, change or cancel something take "confirm": first call without it to get a summary, ` +
+          `show it to the user, and only call again with "confirm": true once they agree. Ordering charges the ` +
+          `partner's balance. Always send a unique referenceId with an order and reuse it on a retry.`,
+        hiddenScopes.length
+          ? `This connection was not granted ${hiddenScopes.join(", ")}, so some tools are hidden. ` +
+            `Reconnect and allow more permissions to use them.`
+          : "",
+        `For how-to and support questions, use search_docs. Docs: https://docs.getroamify.com`,
+      ]
+        .filter(Boolean)
+        .join("\n"),
     },
   );
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: tools.map((t) => ({
+    tools: visible.map((t) => ({
       name: t.name,
       title: t.title,
       description: t.description,
-      inputSchema: t.inputSchema,
+      inputSchema: listedSchema(t),
       annotations: t.annotations,
     })),
   }));
 
   server.setRequestHandler(CallToolRequestSchema, async (request): Promise<CallToolResult> => {
-    const tool = toolsByName.get(request.params.name);
-    if (!tool) return text(`Unknown tool: ${request.params.name}`, true);
-
-    if (tool.needsAuth && !ctx.authorization) {
+    const name = request.params.name;
+    const tool = byName.get(name);
+    if (!tool) {
+      const other = allTools.find((t) => t.name === name);
       return text(
-        "This tool needs your Roamify API token. Add the header `Authorization: Bearer <token>` " +
-          "to this MCP server in your client settings. Find the token in the Roamify Partner Portal " +
-          `under API Keys (use a ${environment} token).`,
+        other
+          ? `${name} needs the ${other.scope} permission, which this connection was not granted. ` +
+              `Reconnect the Roamify MCP server and allow it.`
+          : `Unknown tool: ${name}`,
         true,
       );
     }
 
-    const args = (request.params.arguments ?? {}) as Record<string, unknown>;
+    if (tool.needsAuth && !ctx.authorization) {
+      return text("This tool needs a Roamify API token. Reconnect the Roamify MCP server and sign in.", true);
+    }
+
+    const { confirm, ...args } = (request.params.arguments ?? {}) as Record<string, unknown>;
+    if (needsConfirm(tool) && confirm !== true) return preview(tool, args);
+
     try {
+      if (tool.kind === "extra") return text(render(await tool.run(args, ctx)));
       const result = await callApi(tool, args, ctx);
-      let out = typeof result.body === "string" ? result.body : JSON.stringify(result.body, null, 2);
-      if (!result.ok) out = `Roamify API returned HTTP ${result.status}.\n${out}`;
-      if (out.length > MAX_RESULT_CHARS) {
-        out =
-          out.slice(0, MAX_RESULT_CHARS) +
-          `\n\n[Cut at ${MAX_RESULT_CHARS} characters. Use the tool's filters, such as country or limit, to get a smaller result.]`;
-      }
-      return text(out, !result.ok);
+      const body = render(result.body);
+      return result.ok ? text(body) : text(`Roamify API returned HTTP ${result.status}.\n${body}`, true);
     } catch (error) {
       if (error instanceof ToolInputError) return text(error.message, true);
-      return text(`Could not reach the Roamify API (${environment}): ${(error as Error).message}`, true);
+      return text(`Could not reach Roamify (${environment}): ${(error as Error).message}`, true);
     }
   });
 
