@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "../src/index";
 import { allTools } from "../src/server";
-import { memoryKv } from "./helpers/kv";
+import { memoryRedis } from "../src/memory-redis";
+import { redisKv } from "../src/redis-kv";
 
 const ORIGIN = "https://mcp.roamify.io";
 const GOOD_TOKEN = "rmf_live_good_token_123";
@@ -28,7 +29,7 @@ let upstream: Request[] = [];
 const ctx = { waitUntil: () => undefined, passThroughOnException: () => undefined } as unknown as ExecutionContext;
 
 beforeEach(() => {
-  env = { OAUTH_KV: memoryKv(), DEFAULT_ENVIRONMENT: "production" };
+  env = { OAUTH_KV: redisKv(memoryRedis()), DEFAULT_ENVIRONMENT: "production" };
   upstream = [];
   vi.stubGlobal("fetch", async (input: Request) => {
     const url = new URL(input.url);

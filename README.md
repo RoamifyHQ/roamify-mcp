@@ -2,7 +2,7 @@
 
 A [Model Context Protocol](https://modelcontextprotocol.io) server for the [Roamify partner API](https://docs.getroamify.com). It lets AI assistants such as Claude, Cursor and VS Code browse eSIM packages, place and manage orders, check usage, look up exchange rates, handle vouchers, refunds and travel insurance, all with your own Roamify API token.
 
-It runs on Cloudflare Workers at **https://mcp.roamify.io**.
+It runs on Vercel at **https://mcp.roamify.io**.
 
 ## Connect
 
@@ -37,9 +37,9 @@ With a header token, pick Development with `https://mcp.roamify.io/mcp/dev`, the
 
 ## How sign-in works
 
-The server is its own OAuth 2.1 authorization server, built on Cloudflare's [`workers-oauth-provider`](https://github.com/cloudflare/workers-oauth-provider). Clients register themselves (dynamic client registration, or a client ID metadata document), then send you to `/authorize`.
+The server is its own OAuth 2.1 authorization server, built on Cloudflare's [`workers-oauth-provider`](https://github.com/cloudflare/workers-oauth-provider). Clients register themselves through dynamic client registration, then send you to `/authorize`.
 
-On that page you paste your Roamify API token, choose the environment and tick the scopes. The server checks the token against the Roamify API (`GET /api/balance`) before it issues anything, and shows an error if Roamify rejects it. The client then gets its own access and refresh tokens, never your Roamify token. Your Roamify token is kept encrypted in Workers KV with the grant, so only a valid access token can unlock it. Revoke the grant by signing out in the client, or rotate the API key in the Partner Portal.
+On that page you paste your Roamify API token, choose the environment and tick the scopes. The server checks the token against the Roamify API (`GET /api/balance`) before it issues anything, and shows an error if Roamify rejects it. The client then gets its own access and refresh tokens, never your Roamify token. Your Roamify token is kept encrypted in Redis with the grant, so only a valid access token can unlock it. Revoke the grant by signing out in the client, or rotate the API key in the Partner Portal.
 
 With a header token, the server passes it to the Roamify API for each call and stores nothing.
 
@@ -170,12 +170,13 @@ Large results are cut at 100,000 characters. Use filters such as `country`, `cou
 
 ## Development
 
-Requires Node.js 20 or later.
+Requires Node.js 22 or later.
 
 ```bash
 npm install
-npm run dev          # local server
+npm run dev          # builds, then serves http://localhost:8787/mcp (sign-ins kept in memory)
 npm test             # unit and end-to-end tests, including the OAuth flow (the Roamify API is mocked)
+npm run build        # Vercel build into .vercel/output
 npm run typecheck
 ```
 
@@ -195,25 +196,27 @@ Commit `openapi/openapi.json` and `src/generated/tools.ts` together. CI fails if
 
 ## Deploying
 
-The Worker is configured in `wrangler.jsonc` and served on the custom domain `mcp.roamify.io`. The `roamify.io` zone has to be in the same Cloudflare account. Cloudflare then creates the DNS record and certificate on the first deploy. If `mcp.roamify.io` already has a DNS record, delete it first, because a custom domain can't replace an existing record.
+The server runs on Vercel as one Node.js function. `npm run build` bundles it into `.vercel/output` with Vercel's Build Output API, and `vercel.json` tells Vercel to run that build. Every path goes to the one function.
 
-**From GitHub Actions (recommended).** Add two repository secrets under Settings, Secrets and variables, Actions:
+**First setup in Vercel**
 
-- `CLOUDFLARE_API_TOKEN`: a Cloudflare API token made from the "Edit Cloudflare Workers" template, with access to the account and to the `roamify.io` zone. The template includes Workers KV, which the first deploy uses to create the `OAUTH_KV` namespace.
-- `CLOUDFLARE_ACCOUNT_ID`: the account ID shown on the Cloudflare dashboard.
+1. Add a new project and import `RoamifyHQ/roamify-mcp`. Leave the framework as Other; `vercel.json` sets the build.
+2. Under Storage, add a Redis database from the Marketplace (Upstash for Redis has a free tier) and connect it to the project. It adds `KV_REST_API_URL` and `KV_REST_API_TOKEN`, which the server reads. `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` work too.
+3. Under Settings, Domains, add `mcp.roamify.io`. Because `roamify.io` already uses Vercel, the record is added for you. If its DNS is elsewhere, add the CNAME that Vercel shows.
+4. Deploy. After that, every push to `main` deploys, and pull requests get preview URLs.
 
-Every push to `main` then runs the tests and deploys. You can also run the Deploy workflow by hand. Without the secrets, the deploy step is skipped.
+Without Redis, header tokens still work and sign-in answers `503` until the store is added.
 
-**From your machine.**
+**Settings** (Environment Variables, all optional)
 
-```bash
-npx wrangler login
-npm run deploy
-```
+| Variable | Default | Use |
+| --- | --- | --- |
+| `DEFAULT_ENVIRONMENT` | `production` | API a header-token caller gets on `/mcp` when it doesn't choose |
+| `REDIS_KEY_PREFIX` | `roamify-mcp:` | Prefix for every key, so the server can share a Redis database |
 
-**Settings.** `DEFAULT_ENVIRONMENT` in `wrangler.jsonc` sets which API a header-token caller gets on `/mcp` when it doesn't choose (default `production`). The `OAUTH_KV` namespace holds OAuth clients and grants and is created on the first deploy. The server needs no secrets.
+The server holds no Roamify credentials of its own.
 
-Workers Free covers 100,000 requests a day. Each MCP message is one request.
+**Plan.** Vercel's Hobby plan is for non-commercial use, so run this on the team's paid plan.
 
 ## Project layout
 
@@ -221,7 +224,10 @@ Workers Free covers 100,000 requests a day. Each MCP message is one request.
 openapi/openapi.json        copy of the public API spec from roamify-docs
 scripts/sync-spec.mjs       refreshes that copy
 scripts/generate-tools.mjs  turns the spec into src/generated/tools.ts
-src/index.ts                Worker entry: OAuth provider, routing, CORS
+scripts/build-vercel.mjs    bundles the Vercel function
+src/vercel.ts               Vercel entry: Node request in, web Response out, Redis store
+src/index.ts                OAuth provider, routing, CORS
+src/redis-kv.ts             OAuth storage on Redis
 src/authorize.ts            Roamify sign-in and consent page
 src/server.ts               MCP server: tool list, scopes, confirmation, tool calls
 src/extra-tools.ts          check_usage, diagnose_esim, search_docs

@@ -1,6 +1,7 @@
 import { OAuthProvider, type OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { handleAuthorize } from "./authorize";
+import { StoreNotConfiguredError } from "./redis-kv";
 import { API_URLS, apiBaseUrl, EnvironmentError, resolveEnvironment, type Environment } from "./environments";
 import { allTools, createServer } from "./server";
 import { SPEC_VERSION } from "./generated/tools";
@@ -141,8 +142,8 @@ const defaultHandler = {
   },
 };
 
-// The provider is bound to the origin it serves (mcp.roamify.io, workers.dev or
-// localhost), so tokens issued on one origin are never accepted on another.
+// The provider is bound to the origin it serves (mcp.roamify.io, a vercel.app
+// preview or localhost), so tokens issued on one origin are never accepted on another.
 const providers = new Map<string, OAuthProvider<Env>>();
 
 function providerFor(origin: string): OAuthProvider<Env> {
@@ -156,7 +157,9 @@ function providerFor(origin: string): OAuthProvider<Env> {
     authorizeEndpoint: "/authorize",
     tokenEndpoint: "/oauth/token",
     clientRegistrationEndpoint: "/oauth/register",
-    clientIdMetadataDocumentEnabled: true,
+    // CIMD fetches client metadata from any URL; the provider only does that safely
+    // inside Cloudflare Workers, so clients register through DCR instead.
+    clientIdMetadataDocumentEnabled: false,
     scopesSupported: [...SCOPES, "offline_access"],
     resourceMetadata: {
       resource,
@@ -185,14 +188,19 @@ export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
     const url = new URL(request.url);
-    // Cloudflare serves Workers over HTTPS only. `wrangler dev` can hand us an http://
-    // URL for the custom domain; treat every non-loopback host as https so OAuth URLs
-    // stay valid. Plain http stays only for localhost testing.
+    // The server is only ever public over HTTPS. Treat every non-loopback host as
+    // https so OAuth URLs stay valid; plain http stays only for localhost testing.
     if (url.protocol === "http:" && !isLoopback(url.hostname)) {
       url.protocol = "https:";
       request = new Request(url, request);
     }
-    const response = await providerFor(url.origin).fetch(request, env, ctx);
+    let response: Response;
+    try {
+      response = await providerFor(url.origin).fetch(request, env, ctx);
+    } catch (error) {
+      if (!(error instanceof StoreNotConfiguredError)) throw error;
+      response = json({ error: "temporarily_unavailable", error_description: error.message }, 503);
+    }
     return url.pathname.startsWith("/mcp") || url.pathname.startsWith("/.well-known") ? withCors(response) : response;
   },
 } satisfies ExportedHandler<Env>;
