@@ -241,6 +241,14 @@ describe("get_esim_packages", () => {
     expect(new URL(upstream[0].url).searchParams.get("pageSize")).toBe("50");
   });
 
+  it("advertises its own pageSize default, and leaves the API default alone for view: full", async () => {
+    const list = await rpc("tools/list", {});
+    const tool = list.body.result.tools.find((t: any) => t.name === "get_esim_packages");
+    expect(tool.inputSchema.properties.pageSize.default).toBe("10");
+    await rpc("tools/call", { name: "get_esim_packages", arguments: { view: "full" } });
+    expect(new URL(upstream[0].url).searchParams.has("pageSize")).toBe(false);
+  });
+
   it("returns the API response unchanged with view: full", async () => {
     const { body } = await rpc("tools/call", {
       name: "get_esim_packages",
@@ -284,6 +292,28 @@ describe("combined tools", () => {
     });
     expect(toolText(body)).toContain("Estimated total: 5 USD");
     expect(toolText(body)).toContain("2 USD short");
+  });
+
+  it("order preview flags a bad quantity", async () => {
+    const { body } = await rpc("tools/call", {
+      name: "create_esim_order",
+      arguments: { items: [{ packageId: "jp-7d-3gb", quantity: 0 }], referenceId: "r-2" },
+    });
+    expect(toolText(body)).toContain("not a whole number of 1 or more");
+    expect(toolText(body)).not.toContain("Estimated total");
+  });
+
+  it("find_top_ups still lists top-ups when usage has no data", async () => {
+    vi.stubGlobal("fetch", async (input: Request) => {
+      const url = new URL(input.url);
+      upstream.push(input);
+      if (url.pathname === "/api/esim/usage") return Response.json({ status: "success", data: null });
+      return Response.json({ status: "success", data: [{ packageId: "tu-1", day: 7, price: 5, data: { dataAmount: 1024, dataUnit: "MB" } }] });
+    });
+    const { body } = await rpc("tools/call", { name: "find_top_ups", arguments: { iccid: "8988" } });
+    const result = JSON.parse(toolText(body));
+    expect(result.usage.unavailable).toBeDefined();
+    expect(result.topUps[0].packageId).toBe("tu-1");
   });
 
   it("check_device matches loosely written names", async () => {

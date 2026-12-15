@@ -51,12 +51,35 @@ const COMPACT_VIEWS: Record<string, ((body: unknown) => unknown) | undefined> = 
   get_esim_packages: compactPackagesResponse,
 };
 
-function listedSchema(tool: AnyTool) {
-  if (COMPACT_VIEWS[tool.name]) {
-    return { ...tool.inputSchema, properties: { ...tool.inputSchema.properties, view: VIEW_PROPERTY } };
-  }
-  if (!needsConfirm(tool)) return tool.inputSchema;
-  return { ...tool.inputSchema, properties: { ...tool.inputSchema.properties, confirm: CONFIRM_PROPERTY } };
+type Schema = ToolDefinition["inputSchema"];
+
+/** get_esim_packages through this server pages by 10 (or 50 with package filters), not the API's 50. */
+function packagesSchema(schema: Schema): Schema {
+  const props = schema.properties as Record<string, Record<string, unknown>>;
+  const pageSize = props.pageSize ?? {};
+  return {
+    ...schema,
+    properties: {
+      ...props,
+      pageSize: {
+        ...pageSize,
+        default: String(PACKAGES_DEFAULT_PAGE_SIZE),
+        description:
+          `Destinations per page, at most 250. Through this server it defaults to ${PACKAGES_DEFAULT_PAGE_SIZE}, ` +
+          `or ${PACKAGES_FILTERED_PAGE_SIZE} when days, gbs or isUnlimited is set; with view: full the API's own ` +
+          `default of 50 applies. Keep paging while pagination.hasNextPage is true.`,
+      },
+    },
+  };
+}
+
+function listedSchema(tool: AnyTool): Schema {
+  let schema = tool.inputSchema;
+  if (tool.name === "get_esim_packages") schema = packagesSchema(schema);
+  const extra: Record<string, unknown> = {};
+  if (COMPACT_VIEWS[tool.name]) extra.view = VIEW_PROPERTY;
+  if (needsConfirm(tool)) extra.confirm = CONFIRM_PROPERTY;
+  return Object.keys(extra).length ? { ...schema, properties: { ...schema.properties, ...extra } } : schema;
 }
 
 function text(value: string, isError = false): CallToolResult {
@@ -145,9 +168,10 @@ export function createServer({ environment, scopes, ctx }: ServerOptions): Serve
           ? `${t.description} Filter on the server rather than paging through everything: \`days\` and \`gbs\` ` +
             `match exactly, \`isUnlimited: true\` keeps unlimited plans, \`geography\` picks local, regional or ` +
             `global, and \`country\` includes regional and global plans that cover it. Pagination counts ` +
-            `destinations; ones with no matching package are left out of the compact view. pageSize defaults ` +
-            `to ${PACKAGES_DEFAULT_PAGE_SIZE}, or ${PACKAGES_FILTERED_PAGE_SIZE} when days, gbs or isUnlimited ` +
-            `is set. To choose a plan for a trip with a minimum length or data amount, use find_esim_plans.`
+            `destinations; ones with no matching package are left out of the compact view, so a page can hold ` +
+            `fewer than pageSize: keep paging while pagination.hasNextPage is true. In the compact view pageSize ` +
+            `defaults to ${PACKAGES_DEFAULT_PAGE_SIZE}, or ${PACKAGES_FILTERED_PAGE_SIZE} when days, gbs or ` +
+            `isUnlimited is set. To choose a plan for a trip with a minimum length or data amount, use find_esim_plans.`
           : t.description,
       inputSchema: listedSchema(t),
       annotations: t.annotations,
@@ -179,7 +203,13 @@ export function createServer({ environment, scopes, ctx }: ServerOptions): Serve
       if (tool.kind === "extra") return text(render(await tool.run(args, ctx)));
       const { view, ...apiArgs } = args;
       const shape = COMPACT_VIEWS[tool.name];
-      if (shape && tool.name === "get_esim_packages" && apiArgs.pageSize === undefined && apiArgs.packageId === undefined) {
+      if (
+        shape &&
+        tool.name === "get_esim_packages" &&
+        view !== "full" &&
+        apiArgs.pageSize === undefined &&
+        apiArgs.packageId === undefined
+      ) {
         // Package filters leave most destinations empty, so a page can cover more of them.
         const filtered = ["days", "gbs", "isUnlimited"].some((k) => apiArgs[k] !== undefined && apiArgs[k] !== false);
         apiArgs.pageSize = filtered ? PACKAGES_FILTERED_PAGE_SIZE : PACKAGES_DEFAULT_PAGE_SIZE;

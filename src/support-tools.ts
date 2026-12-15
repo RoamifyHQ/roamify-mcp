@@ -49,19 +49,33 @@ export function tokens(text: string): string[] {
 /** Words people add that the device list never has. */
 const NOISE = new Set(["the", "my", "phone", "smartphone", "apple", "series", "model", "is", "does", "work", "esim"]);
 
+/** The models one list entry names, for example "Galaxy S21 / S21+ / S21 Ultra" is three. */
+function variants(device: Device): string[][] {
+  const brand = new Set(tokens(device.brand ?? ""));
+  return (device.model ?? device.name ?? "")
+    .split("/")
+    .map((v) => tokens(v).filter((t) => !brand.has(t) && !NOISE.has(t)))
+    .filter((v) => v.length > 0);
+}
+
 export function matchDevices(query: string, devices: Device[], limit = 5) {
   const want = tokens(query).filter((t) => !NOISE.has(t));
-  if (want.length === 0) return { want, matches: [] as { device: Device; score: number }[] };
+  if (want.length === 0) return { want, matches: [] as { device: Device; score: number; exact: boolean }[] };
+  const wanted = new Set(want);
   const scored = devices.map((device) => {
     const have = new Set(tokens(`${device.brand ?? ""} ${device.name ?? ""} ${device.model ?? ""}`));
     const hits = want.filter((t) => have.has(t)).length;
     // A number in the query (13, s21, 8a) has to match, or "iPhone 13" would match every iPhone.
     const numbersOk = want.filter((t) => /\d/.test(t)).every((t) => have.has(t));
-    return { device, score: numbersOk ? hits / want.length : 0 };
+    // Exact means one listed model is fully named by the query and the query adds nothing the entry lacks,
+    // so "Huawei P40" doesn't pass because "Huawei P40 Pro" is listed, and "Samsung" alone matches nothing exactly.
+    const exact =
+      numbersOk && hits === want.length && variants(device).some((v) => v.every((t) => wanted.has(t)));
+    return { device, score: numbersOk ? hits / want.length : 0, exact };
   });
   const matches = scored
     .filter((s) => s.score > 0)
-    .sort((a, b) => b.score - a.score || (a.device.model ?? "").length - (b.device.model ?? "").length)
+    .sort((a, b) => Number(b.exact) - Number(a.exact) || b.score - a.score || (a.device.model ?? "").length - (b.device.model ?? "").length)
     .slice(0, limit);
   return { want, matches };
 }
@@ -89,7 +103,7 @@ export const checkDevice: ExtraTool = {
     if (query.length < 2) throw new ToolInputError("device is required");
     const devices = await getData<Device[]>("get_compatible_devices", {}, ctx);
     const { matches } = matchDevices(query, Array.isArray(devices) ? devices : []);
-    const exact = matches.filter((m) => m.score === 1);
+    const exact = matches.filter((m) => m.exact);
     const show = (m: { device: Device }) => ({
       name: m.device.name,
       models: m.device.model,
@@ -191,10 +205,9 @@ export const findTopUps: ExtraTool = {
     if (args.unlimitedOnly === true) topUpArgs.isUnlimited = true;
 
     const [usage, topUps] = await Promise.all([
-      getData<Usage>("get_esim_usage", { iccid }, ctx).then(
-        (u) => summarizeUsage(u),
-        (e: Error) => ({ unavailable: e.message }),
-      ),
+      getData<Usage | null>("get_esim_usage", { iccid }, ctx)
+        .then((u) => (u && typeof u === "object" ? summarizeUsage(u) : { unavailable: "No usage data for this eSIM." }))
+        .catch((e: Error) => ({ unavailable: e.message })),
       getData<TopUp[]>("get_compatible_top_up_packages", topUpArgs, ctx),
     ]);
 
@@ -202,9 +215,9 @@ export const findTopUps: ExtraTool = {
     const fits = list.filter((t) => {
       if (typeof args.days === "number" && (t.day ?? 0) < args.days) return false;
       if (typeof args.maxPriceUsd === "number" && (t.price ?? Infinity) > args.maxPriceUsd) return false;
-      if (typeof args.dataGb === "number") {
+      if (typeof args.dataGb === "number" && !t.data?.isUnlimited) {
         const gb = topUpGb(t);
-        if (gb !== undefined && gb < args.dataGb) return false;
+        if (gb === undefined || gb < args.dataGb) return false;
       }
       return true;
     });
@@ -270,6 +283,7 @@ export async function orderFunds(toolName: string, args: Record<string, unknown>
   const balance = await getData<Balance>("get_balance", {}, ctx).catch(() => undefined);
   let total: number | undefined;
   let unpriced: string[] = [];
+  let badQuantity: string[] = [];
   try {
     if (toolName === "create_top_up_order" && typeof args.packageId === "string" && typeof args.iccid === "string") {
       total = await priceOf(args.packageId, ctx, args.iccid);
@@ -278,10 +292,13 @@ export async function orderFunds(toolName: string, args: Record<string, unknown>
       const items = (args.items as { packageId?: unknown; quantity?: unknown }[]).filter(
         (i) => typeof i?.packageId === "string",
       );
+      badQuantity = items
+        .filter((i) => !(typeof i.quantity === "number" && Number.isInteger(i.quantity) && i.quantity > 0))
+        .map((i) => i.packageId as string);
       const prices = await Promise.all(items.map((i) => priceOf(i.packageId as string, ctx)));
       unpriced = items.filter((_, n) => prices[n] === undefined).map((i) => i.packageId as string);
-      if (unpriced.length === 0) {
-        total = round(items.reduce((sum, i, n) => sum + (prices[n] ?? 0) * (Number(i.quantity) || 1), 0));
+      if (unpriced.length === 0 && badQuantity.length === 0) {
+        total = round(items.reduce((sum, i, n) => sum + (prices[n] ?? 0) * (i.quantity as number), 0));
       }
     }
   } catch {
@@ -292,13 +309,18 @@ export async function orderFunds(toolName: string, args: Record<string, unknown>
   else lines.push("The balance could not be read.");
   if (total !== undefined) {
     lines.push(`Estimated total: ${total} USD at current partner prices.`);
-    if (balance?.balance !== undefined) {
+    const currency = (balance?.currency ?? "USD").toUpperCase();
+    if (balance?.balance !== undefined && currency !== "USD") {
+      lines.push(`The balance is in ${currency}, so it can't be compared with the USD total here.`);
+    } else if (balance?.balance !== undefined) {
       lines.push(
         balance.balance >= total
           ? "The balance covers this order."
           : `The balance is ${round(total - balance.balance)} USD short, so the order would likely fail. Top up the balance first.`,
       );
     }
+  } else if (badQuantity.length) {
+    lines.push(`The quantity for ${badQuantity.join(", ")} is not a whole number of 1 or more. Fix it before ordering.`);
   } else if (unpriced.length) {
     lines.push(`No current price found for ${unpriced.join(", ")}. Check the packageId before ordering.`);
   }
