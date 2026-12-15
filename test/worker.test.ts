@@ -316,6 +316,25 @@ describe("combined tools", () => {
     expect(result.topUps[0].packageId).toBe("tu-1");
   });
 
+  it("find_top_ups treats the unlimited sentinel as unlimited even without the flag", async () => {
+    vi.stubGlobal("fetch", async (input: Request) => {
+      const url = new URL(input.url);
+      upstream.push(input);
+      if (url.pathname === "/api/esim/usage") return Response.json({ status: "success", data: null });
+      return Response.json({
+        status: "success",
+        data: [
+          { packageId: "tu-unl", day: 7, price: 8, data: { dataAmount: 9007199254740991, dataUnit: "MB" } },
+          { packageId: "tu-1gb", day: 7, price: 5, data: { dataAmount: 1024, dataUnit: "MB" } },
+        ],
+      });
+    });
+    const { body } = await rpc("tools/call", { name: "find_top_ups", arguments: { iccid: "8988", dataGb: 3 } });
+    const result = JSON.parse(toolText(body));
+    expect(result.topUps.map((t: any) => t.packageId)).toEqual(["tu-unl"]);
+    expect(result.topUps[0].data).toBe("Unlimited");
+  });
+
   it("check_device matches loosely written names", async () => {
     const hit = JSON.parse(toolText((await rpc("tools/call", { name: "check_device", arguments: { device: "galaxy s21+" } })).body));
     expect(hit.listed).toBe(true);

@@ -150,8 +150,10 @@ interface TopUp {
 }
 
 const UNLIMITED_SENTINEL = 1e15;
+const isUnlimitedTopUp = (t: TopUp): boolean =>
+  t.data?.isUnlimited === true || (t.data?.dataAmount ?? 0) >= UNLIMITED_SENTINEL;
 const topUpGb = (t: TopUp): number | undefined => {
-  if (t.data?.isUnlimited || (t.data?.dataAmount ?? 0) >= UNLIMITED_SENTINEL) return undefined;
+  if (isUnlimitedTopUp(t)) return undefined;
   const amount = t.data?.dataAmount;
   if (amount === undefined || amount < 0) return undefined;
   const unit = (t.data?.dataUnit ?? "MB").toUpperCase();
@@ -215,7 +217,7 @@ export const findTopUps: ExtraTool = {
     const fits = list.filter((t) => {
       if (typeof args.days === "number" && (t.day ?? 0) < args.days) return false;
       if (typeof args.maxPriceUsd === "number" && (t.price ?? Infinity) > args.maxPriceUsd) return false;
-      if (typeof args.dataGb === "number" && !t.data?.isUnlimited) {
+      if (typeof args.dataGb === "number" && !isUnlimitedTopUp(t)) {
         const gb = topUpGb(t);
         if (gb === undefined || gb < args.dataGb) return false;
       }
@@ -234,7 +236,7 @@ export const findTopUps: ExtraTool = {
           packageId: t.packageId,
           name: t.package,
           days: t.day,
-          data: gb === undefined ? (t.data?.isUnlimited ? "Unlimited" : "unknown") : `${round(gb)} GB`,
+          data: gb === undefined ? (isUnlimitedTopUp(t) ? "Unlimited" : "unknown") : `${round(gb)} GB`,
           partnerPriceUsd: t.price,
           pricePerGbUsd: gb && t.price !== undefined ? round(t.price / gb) : undefined,
           activation: t.activation,
