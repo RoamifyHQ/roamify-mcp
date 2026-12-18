@@ -1,14 +1,39 @@
-# Roamify MCP server
+<p align="center">
+  <img alt="Roamify" src="brand/readme-lockup-light.svg#gh-light-mode-only" width="280" />
+  <img alt="Roamify" src="brand/readme-lockup-dark.svg#gh-dark-mode-only" width="280" />
+</p>
 
-A [Model Context Protocol](https://modelcontextprotocol.io) server for the [Roamify partner API](https://docs.getroamify.com). It lets AI assistants such as Claude, Cursor and VS Code browse eSIM packages, place and manage orders, check usage, look up exchange rates, handle vouchers, refunds and travel insurance, all with your own Roamify API token.
+<h1 align="center">Roamify MCP</h1>
 
-It runs on Vercel at **https://mcp.roamify.io**.
+<p align="center">
+  Model Context Protocol server for the Roamify partner API<br />
+  eSIMs · orders · usage · vouchers · refunds · insurance
+</p>
+
+<p align="center">
+  <a href="https://docs.getroamify.com">Docs</a>
+  ·
+  <a href="https://docs.getroamify.com/mcp">MCP guide</a>
+  ·
+  <a href="https://partner.getroamify.com">Partner Portal</a>
+  ·
+  <a href="https://www.getroamify.com">Website</a>
+  ·
+  <a href="https://github.com/RoamifyHQ">GitHub</a>
+</p>
+
+A [Model Context Protocol](https://modelcontextprotocol.io) server for the [Roamify partner API](https://docs.getroamify.com). It lets AI assistants such as Claude, Cursor and VS Code browse eSIM packages, place and manage orders, check usage, look up exchange rates, and handle vouchers, refunds and travel insurance, all with your own Roamify API token.
+
+It runs on Vercel at **https://mcp.roamify.io**. The server address is **`https://mcp.roamify.io/mcp`**. It uses the Streamable HTTP transport and keeps no session state.
 
 ## Connect
 
-The server address is **`https://mcp.roamify.io/mcp`**. It uses the Streamable HTTP transport and keeps no session state.
-
-**Claude (claude.ai and Claude Desktop).** Open Settings, Connectors, Add custom connector, and paste `https://mcp.roamify.io/mcp`. Claude opens a Roamify sign-in page where you paste your API token from the [Partner Portal](https://partner.getroamify.com), pick Production or Development, and choose what Claude may do. No other setup is needed.
+| Client | What to do |
+| --- | --- |
+| Claude (claude.ai and Claude Desktop) | Open Settings, Connectors, Add custom connector, and paste `https://mcp.roamify.io/mcp`. Claude opens a Roamify sign-in page where you paste your API token from the [Partner Portal](https://partner.getroamify.com), pick Production or Development, and choose what Claude may do. No other setup is needed. |
+| Claude Code | Add the server with the command below, then run `/mcp` and sign in when it asks. |
+| Cursor, VS Code and other clients with OAuth support | Add `https://mcp.roamify.io/mcp` as an HTTP server. The client opens the same sign-in page. |
+| Clients without OAuth support, scripts and CI | Send your token in the header and skip the sign-in. |
 
 **Claude Code**
 
@@ -16,11 +41,7 @@ The server address is **`https://mcp.roamify.io/mcp`**. It uses the Streamable H
 claude mcp add --transport http roamify https://mcp.roamify.io/mcp
 ```
 
-Then run `/mcp` in Claude Code and sign in when it asks.
-
-**Cursor, VS Code and other clients with OAuth support.** Add `https://mcp.roamify.io/mcp` as an HTTP server. The client opens the same sign-in page.
-
-**Clients without OAuth support, scripts and CI.** Send your token in the header instead and skip the sign-in:
+**Header token**
 
 ```json
 {
@@ -33,7 +54,14 @@ Then run `/mcp` in Claude Code and sign in when it asks.
 }
 ```
 
-With a header token, pick Development with `https://mcp.roamify.io/mcp/dev`, the `X-Roamify-Environment: development` header or `?environment=development`, and limit what the client may do with `X-Roamify-Scopes: roamify:read roamify:order` (all scopes when left out).
+With a header token, pick Development with any one of these. Limit what the client may do with the scope header. All scopes are granted when that header is left out.
+
+| Setting | Value |
+| --- | --- |
+| Development URL | `https://mcp.roamify.io/mcp/dev` |
+| Environment header | `X-Roamify-Environment: development` |
+| Environment query | `?environment=development` |
+| Scope header | `X-Roamify-Scopes: roamify:read roamify:order` |
 
 ## How sign-in works
 
@@ -56,18 +84,18 @@ Tools outside the granted scopes are hidden from the client.
 
 ## Safety
 
-- **Confirmation at call time.** Every tool outside `roamify:read` takes a `confirm` flag. Without `confirm: true` the server changes nothing and returns a summary for the assistant to show you, so the assistant has to ask before it orders, applies, refunds or revokes.
-- **No double orders.** Ordering tools require a `referenceId`. Roamify rejects a repeated `referenceId` with `409 Conflict`, so a retried call can't order twice. The tool description tells the assistant to look the order up instead of retrying with a new ID.
-- **Balance check.** Order summaries show your current balance and, for eSIM and top-up orders, the estimated total at current prices and whether the balance covers it.
-- **Development environment.** Test everything against `api-dev.getroamify.com` with a Development token before you use Production.
+| Guard | What it does |
+| --- | --- |
+| Confirmation at call time | Every tool outside `roamify:read` takes a `confirm` flag. Without `confirm: true` the server changes nothing and returns a summary for the assistant to show you, so the assistant has to ask before it orders, applies, refunds or revokes. |
+| No double orders | Ordering tools require a `referenceId`. Roamify rejects a repeated `referenceId` with `409 Conflict`, so a retried call can't order twice. The tool description tells the assistant to look the order up instead of retrying with a new ID. |
+| Balance check | Order summaries show your current balance and, for eSIM and top-up orders, the estimated total at current prices and whether the balance covers it. |
+| Development environment | Test everything against `api-dev.getroamify.com` with a Development token before you use Production. |
 
 ## Tools
 
 49 tools: one for each operation in the public API reference, plus seven that combine calls. Each API tool's inputs, descriptions and docs link come from the OpenAPI spec in [RoamifyHQ/roamify-docs](https://github.com/RoamifyHQ/roamify-docs).
 
-**Large results**
-
-Results are kept under 60,000 characters, which fits within Claude Code's default limit for MCP output. Anything larger is shortened by trimming its longest lists, never by cutting the JSON, and a `_truncated` note says what was left out.
+**Large results.** Results are kept under 60,000 characters, which fits within Claude Code's default limit for MCP output. Anything larger is shortened by trimming its longest lists, never by cutting the JSON, and a `_truncated` note says what was left out. Use filters such as `country`, `countryCode` or `limit` to keep results small.
 
 **Combined tools**
 
@@ -175,8 +203,6 @@ In the tables below, "charges your balance" means `roamify:order`, "cannot be un
 | --- | --- | --- |
 | `get_affiliate_packages` | `GET /api/esim/{partnerSlug}/packages` |  |
 
-Large results are cut at 100,000 characters. Use filters such as `country`, `countryCode` or `limit` to keep results small.
-
 ## Development
 
 Requires Node.js 22 or later.
@@ -229,18 +255,18 @@ The server holds no Roamify credentials of its own.
 
 ## Project layout
 
-```
-openapi/openapi.json        copy of the public API spec from roamify-docs
-scripts/sync-spec.mjs       refreshes that copy
-scripts/generate-tools.mjs  turns the spec into src/generated/tools.ts
-scripts/build-vercel.mjs    bundles the Vercel function
-src/vercel.ts               Vercel entry: Node request in, web Response out, Redis store
-src/index.ts                OAuth provider, routing, CORS
-src/redis-kv.ts             OAuth storage on Redis
-src/authorize.ts            Roamify sign-in and consent page
-src/server.ts               MCP server: tool list, scopes, confirmation, tool calls
-src/extra-tools.ts          check_usage, diagnose_esim, search_docs
-src/roamify.ts              builds and sends the Roamify API request
-src/environments.ts         Production and Development API URLs
-test/                       Vitest tests
-```
+| Path | Role |
+| --- | --- |
+| `openapi/openapi.json` | Copy of the public API spec from roamify-docs |
+| `scripts/sync-spec.mjs` | Refreshes that copy |
+| `scripts/generate-tools.mjs` | Turns the spec into `src/generated/tools.ts` |
+| `scripts/build-vercel.mjs` | Bundles the Vercel function |
+| `src/vercel.ts` | Vercel entry: Node request in, web Response out, Redis store |
+| `src/index.ts` | OAuth provider, routing, CORS |
+| `src/redis-kv.ts` | OAuth storage on Redis |
+| `src/authorize.ts` | Roamify sign-in and consent page |
+| `src/server.ts` | MCP server: tool list, scopes, confirmation, tool calls |
+| `src/extra-tools.ts` | `check_usage`, `diagnose_esim`, `search_docs` |
+| `src/roamify.ts` | Builds and sends the Roamify API request |
+| `src/environments.ts` | Production and Development API URLs |
+| `test/` | Vitest tests |
