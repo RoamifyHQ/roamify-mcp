@@ -115,7 +115,7 @@ ${error ? `<p class="error" role="alert">${escape(error)}</p>` : ""}
   <fieldset>
     <legend>Roamify API token</legend>
     <input type="password" name="token" autocomplete="off" required placeholder="Paste your API token" aria-label="Roamify API token">
-    <p><small>Find it in the <a href="https://partner.getroamify.com" target="_blank" rel="noopener">Roamify Partner Portal</a> under API Keys. It is kept encrypted and used only to call the Roamify API for this connection. Rotating the token in the Partner Portal ends this connection.</small></p>
+    <p><small>Find it in the <a href="https://partner.getroamify.com" target="_blank" rel="noopener">Roamify Partner Portal</a> under Developer API. The portal shows the full key only once, when you create or rotate it. It is kept encrypted and used only to call the Roamify API for this connection. Rotating the token in the Partner Portal ends this connection.</small></p>
   </fieldset>
   <fieldset>
     <legend>Environment</legend>
@@ -150,6 +150,15 @@ type TokenCheck = { ok: true } | { ok: false; message: string };
 
 /** Checks the token against the chosen environment before issuing a grant. */
 export async function checkToken(token: string, environment: Environment, env: Env, fetcher: typeof fetch = fetch): Promise<TokenCheck> {
+  // The Partner Portal shows a key in full only once, then as "roamify_...1234" or "roamify_…1234".
+  if (/^roamify_(\.{3}|\u2026)/.test(token)) {
+    return {
+      ok: false,
+      message:
+        "That is the shortened key that the Partner Portal shows, not the full one. Paste the key you saved when you created it. " +
+        "If you no longer have it, rotate the key under Developer API to get a new one. Rotating stops the old key at once.",
+    };
+  }
   if (!/^[\x21-\x7e]{8,4096}$/.test(token)) {
     return { ok: false, message: "That doesn't look like an API token. Paste it again from the Partner Portal." };
   }
