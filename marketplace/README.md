@@ -78,7 +78,7 @@ A second plugin, for partners. It uses the partner server at `/mcp`, with sign-i
 
 1. In Vercel, add the domain `partner-mcp.roamify.io` to this project. It is the same server. OpenAI checks one plugin per hostname, and `mcp.roamify.io` already holds the check for Roamify. Partners who use `mcp.roamify.io/mcp` today are not affected.
 2. Run `npm run pack:chatgpt-partner` and upload `marketplace/roamify-partner-chatgpt.zip` as a new plugin.
-3. Copy the domain check token that the portal shows into `OPENAI_PARTNER_APPS_CHALLENGE` in Vercel, redeploy, and select **Verify Domain**.
+3. Under MCP, select **Connect**, then **Verify Domain**. The token is built into `src/index.ts`. If the portal issues a new one, change it there.
 4. In Review details, give OpenAI a test account: the API token of a partner account made for review, on the Development environment, with sample orders and some balance. The reviewer pastes it on the sign-in page and selects Development. Never put it in this repository or in the package.
 5. Add a video of the test cases, submit, then publish after approval.
 

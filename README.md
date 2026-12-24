@@ -271,7 +271,7 @@ Without Redis, header tokens still work and sign-in answers `503` until the stor
 | `DEFAULT_ENVIRONMENT` | `production` | API a header-token caller gets on `/mcp` when it doesn't choose |
 | `REDIS_KEY_PREFIX` | `roamify-mcp:` | Prefix for every key, so the server can share a Redis database |
 | `OPENAI_APPS_CHALLENGE` | token in `src/index.ts` | Replaces the OpenAI domain check token |
-| `OPENAI_PARTNER_APPS_CHALLENGE` | none | OpenAI domain check token for the Roamify Partner app, served on `partner-mcp.roamify.io` only |
+| `OPENAI_PARTNER_APPS_CHALLENGE` | token in `src/index.ts` | The same for the Roamify Partner app, served on `partner-mcp.roamify.io` only |
 | `GOOGLE_CONNECTED_APPS_TOKENS` | none | Domain check token from Google Connected Console, comma-separated when there are several |
 
 The server holds no Roamify credentials of its own.

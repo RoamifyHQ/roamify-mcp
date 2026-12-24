@@ -102,15 +102,19 @@ export const PARTNER_PLUGIN_HOST = "partner-mcp.roamify.io";
 /** From the OpenAI plugin portal, for the Roamify plugin. Not a secret: anyone can read it at the address below. */
 const OPENAI_APPS_CHALLENGE = "FluVL1UkdDhi0l7kQyUIu2rHAAxq9mpjpK5L9J3i2c8";
 
+/** The same for the Roamify Partner plugin, served on its own hostname only. */
+const OPENAI_PARTNER_APPS_CHALLENGE = "IY-RAxOiTA4CStqa0-v9odXAn3Bz68WZnP7LcBf1Cgk";
+
 /** From the Muse connector form, for this host. Not a secret: the address of the file holds it too. */
 const MUSE_CHALLENGE = "1f9d2114f582cb325b2059a3ffaef463f2da4ce8c83faa0af726730cbf0be222";
 
 /** The files OpenAI, Google and Muse read to check that Roamify owns this domain. The tokens come from their consoles. */
 function domainVerification({ hostname, pathname }: URL, env: Env): Response | undefined {
   if (pathname === "/.well-known/openai-apps-challenge") {
-    const partner = hostname === PARTNER_PLUGIN_HOST;
-    const token = partner ? env.OPENAI_PARTNER_APPS_CHALLENGE?.trim() : env.OPENAI_APPS_CHALLENGE?.trim() || OPENAI_APPS_CHALLENGE;
-    if (!token) return undefined;
+    const token =
+      hostname === PARTNER_PLUGIN_HOST
+        ? env.OPENAI_PARTNER_APPS_CHALLENGE?.trim() || OPENAI_PARTNER_APPS_CHALLENGE
+        : env.OPENAI_APPS_CHALLENGE?.trim() || OPENAI_APPS_CHALLENGE;
     return new Response(token, { headers: { "content-type": "text/plain; charset=utf-8" } });
   }
   if (pathname === `/.well-known/muse-challenge/${MUSE_CHALLENGE}`) {
