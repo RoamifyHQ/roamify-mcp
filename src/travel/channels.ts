@@ -9,10 +9,15 @@ export interface Channel {
   /** Used as utm_source on links to getroamify.com. */
   id: string;
   /**
-   * Whether results link to the plan page, where the plan can be bought. Off for ChatGPT: its plugin
-   * guidelines (5.1) allow commerce for physical goods only and no links to a checkout or purchase page.
+   * Whether results link to the plan's page on getroamify.com. The page describes the plan and is where the
+   * traveller can buy it. No store gets a link to the cart or checkout.
    */
   purchaseLinks: boolean;
+  /**
+   * Whether plans also come back as cards (cards.ts). On for ChatGPT only: the other stores reviewed a
+   * snapshot of the tools without them.
+   */
+  cards: boolean;
   /**
    * Whether the address has the tools for an eSIM someone already owns: data left and top-ups. Off for Claude
    * while its listing is in review, because the listing names the five tools it was submitted with. Turn it on
@@ -22,11 +27,11 @@ export interface Channel {
 }
 
 const CHANNELS: Record<string, Channel> = {
-  "": { id: "mcp", purchaseLinks: true, ownedEsimTools: true },
-  claude: { id: "claude", purchaseLinks: true, ownedEsimTools: false },
-  gemini: { id: "gemini", purchaseLinks: true, ownedEsimTools: true },
-  muse: { id: "muse", purchaseLinks: true, ownedEsimTools: true },
-  chatgpt: { id: "chatgpt", purchaseLinks: false, ownedEsimTools: true },
+  "": { id: "mcp", purchaseLinks: true, cards: false, ownedEsimTools: true },
+  claude: { id: "claude", purchaseLinks: true, cards: false, ownedEsimTools: false },
+  gemini: { id: "gemini", purchaseLinks: true, cards: false, ownedEsimTools: true },
+  muse: { id: "muse", purchaseLinks: true, cards: false, ownedEsimTools: true },
+  chatgpt: { id: "chatgpt", purchaseLinks: true, cards: true, ownedEsimTools: true },
 };
 
 export const CHANNEL_PATHS = Object.fromEntries(

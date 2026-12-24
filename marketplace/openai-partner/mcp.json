@@ -1,0 +1,22 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "roamify-partner": {
+      "type": "streamable-http",
+      "url": "https://partner-mcp.roamify.io/mcp",
+      "extensions": {
+        "com.openai": {
+          "auth": {
+            "type": "oauth",
+            "authorizationUrl": "https://partner-mcp.roamify.io/authorize",
+            "tokenUrl": "https://partner-mcp.roamify.io/oauth/token",
+            "registrationUrl": "https://partner-mcp.roamify.io/oauth/register",
+            "client": {
+              "mode": "dcr"
+            }
+          }
+        }
+      }
+    }
+  }
+}

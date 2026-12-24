@@ -1,15 +1,19 @@
-# Publishing the traveller app
+# Publishing the Roamify apps
 
-One read-only MCP server, four store listings. Each store has its own address, so its rules and visits stay separate.
+There are two apps. **Roamify** is for travellers: consumer plans and retail prices, no sign-in. **Roamify Partner** is for resellers and developers: the partner API, with a partner account. Roamify Partner is packaged for ChatGPT, [below](#chatgpt-roamify-partner).
 
-| Store | Submit at | MCP server URL | Purchase links |
+Roamify is one read-only MCP server with four store listings. Each store has its own address, so its rules and visits stay separate.
+
+| Store | Submit at | MCP server URL | Plan cards |
 | --- | --- | --- | --- |
-| Claude | [claude.ai/directory/manage](https://claude.ai/directory/manage) | `https://mcp.roamify.io/travel/v1/claude` | Yes |
-| ChatGPT | [platform.openai.com/plugins](https://platform.openai.com/plugins) | `https://mcp.roamify.io/travel/v1/chatgpt` | No |
-| Gemini | [connected.google.com/console](https://connected.google.com/console) | `https://mcp.roamify.io/travel/v1/gemini` | Yes |
-| Muse | [platform.muse.ai](https://platform.muse.ai) | `https://mcp.roamify.io/travel/v1/muse` | Yes |
+| Claude | [claude.ai/directory/manage](https://claude.ai/directory/manage) | `https://mcp.roamify.io/travel/v1/claude` | No |
+| ChatGPT | [platform.openai.com/plugins](https://platform.openai.com/plugins) | `https://mcp.roamify.io/travel/v1/chatgpt` | Yes |
+| Gemini | [connected.google.com/console](https://connected.google.com/console) | `https://mcp.roamify.io/travel/v1/gemini` | No |
+| Muse | [platform.muse.ai](https://platform.muse.ai) | `https://mcp.roamify.io/travel/v1/muse` | No |
 
-**Why ChatGPT has no purchase links.** [OpenAI's plugin guidelines](https://developers.openai.com/plugins/plugin-guidelines), section 5.1, allow commerce for physical goods only and rule out links to a checkout or purchase page. An eSIM plan is a digital service. If OpenAI confirms in writing that links are fine, change `purchaseLinks` for `chatgpt` in `src/travel/channels.ts`, update the test and `openai/plugin.json`, and submit again.
+**Links to getroamify.com.** Every store links a plan to its own page, which describes the plan and is where the traveller can buy it. No store gets a link to the cart or checkout. [OpenAI's plugin guidelines](https://developers.openai.com/plugins/plugin-guidelines), section 5.1, allow commerce for physical goods only and rule out links to a checkout page, so the ChatGPT listing says plainly what the button opens. If a reviewer objects, set `purchaseLinks` to `false` for `chatgpt` in `src/travel/channels.ts`: the cards then have no button. Update the test and `openai/plugin.json` too.
+
+**Plan cards.** Only ChatGPT has them. To turn them on for another store, set `cards` to `true` for it, then have that store review the tools again.
 
 **Adding a tool.** New tools go on `/travel/v1`. Each store lists the tools it reviewed, so update the listing at the same time. To hold a tool back for one store, use its switch in `src/travel/channels.ts`.
 
@@ -60,11 +64,23 @@ Reviewer instructions: connect to the URL with no authentication and run the use
 
 ## ChatGPT
 
+The directory shows the verified business as the developer, whatever `developerName` says. A connector that someone adds by hand in ChatGPT is not the listing: it shows that person's name.
+
 1. Complete business verification in [organization settings](https://platform.openai.com/settings/organization/general).
 2. Run `npm run pack:chatgpt` and upload `marketplace/roamify-chatgpt.zip`. It fills in the listing, five positive and three negative test cases, and the release notes.
 3. Under MCP, connect the server and select **Verify Domain**. The token is built into `src/index.ts` and served at `https://mcp.roamify.io/.well-known/openai-apps-challenge`. If the portal issues a new one, change it there.
-4. Add a video of the test cases under Review information. [demo/roamify-chatgpt-demo.mp4](demo/roamify-chatgpt-demo.mp4) is a terminal recording of version 1.1.0 against the live server. Record it again when the test cases change.
-5. Submit, then publish after approval.
+4. Add a video of the test cases under Review information. [demo/roamify-chatgpt-demo.mp4](demo/roamify-chatgpt-demo.mp4) is a terminal recording of version 1.1.0, before the plan cards. Record the cards in ChatGPT's developer mode for version 1.2.0.
+5. Submit, then publish after approval. To replace a version that is still in review, cancel the review first.
+
+## ChatGPT: Roamify Partner
+
+A second plugin, for partners. It uses the partner server at `/mcp`, with sign-in.
+
+1. In Vercel, add the domain `partner-mcp.roamify.io` to this project. It is the same server. OpenAI checks one plugin per hostname, and `mcp.roamify.io` already holds the check for Roamify. Partners who use `mcp.roamify.io/mcp` today are not affected.
+2. Run `npm run pack:chatgpt-partner` and upload `marketplace/roamify-partner-chatgpt.zip` as a new plugin.
+3. Copy the domain check token that the portal shows into `OPENAI_PARTNER_APPS_CHALLENGE` in Vercel, redeploy, and select **Verify Domain**.
+4. In Review details, give OpenAI a test account: the API token of a partner account made for review, on the Development environment, with sample orders and some balance. The reviewer pastes it on the sign-in page and selects Development. Never put it in this repository or in the package.
+5. Add a video of the test cases, submit, then publish after approval.
 
 ## Gemini
 

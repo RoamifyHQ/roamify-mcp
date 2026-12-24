@@ -49,6 +49,8 @@ export interface Env {
   DEVELOPMENT_API_URL?: string;
   /** Replaces the OpenAI domain check token in src/index.ts, if the portal issues a new one. Public by design. */
   OPENAI_APPS_CHALLENGE?: string;
+  /** OpenAI's domain check token for the Roamify Partner plugin, on its own hostname. Public by design. */
+  OPENAI_PARTNER_APPS_CHALLENGE?: string;
   /** Domain check token from Google Connected Console; comma-separated when there are several. Public by design. */
   GOOGLE_CONNECTED_APPS_TOKENS?: string;
 }

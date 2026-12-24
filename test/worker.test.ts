@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "../src/index";
 import { allTools } from "../src/server";
@@ -153,6 +154,15 @@ describe("with a Roamify API token in the header", () => {
     const order = body.result.tools.find((t: any) => t.name === "create_esim_order");
     expect(order.inputSchema.properties.confirm.type).toBe("boolean");
     expect(order.inputSchema.required).toContain("referenceId");
+  });
+
+  it("labels every tool as read-only or not, and destructive or not", async () => {
+    const { body } = await rpc("tools/list", {});
+    expect(body.result.tools.length).toBeGreaterThan(40);
+    for (const { annotations } of body.result.tools) {
+      for (const hint of ["readOnlyHint", "destructiveHint", "openWorldHint"]) expect(typeof annotations[hint]).toBe("boolean");
+      if (annotations.readOnlyHint) expect(annotations.destructiveHint).toBe(false);
+    }
   });
 
   it("calls production by default and sends the caller's token", async () => {
@@ -419,6 +429,18 @@ describe("OAuth", () => {
       }),
     );
   }
+
+  it("advertises the sign-in addresses that the partner plugin package names", async () => {
+    const mcp = JSON.parse(readFileSync(new URL("../marketplace/openai-partner/mcp.json", import.meta.url), "utf8"));
+    const { url, extensions } = mcp.mcpServers["roamify-partner"];
+    const { auth } = extensions["com.openai"];
+    const read = async (path: string) => (await (await call(new Request(new URL(path, url)))).json()) as any;
+    expect((await read("/.well-known/oauth-protected-resource/mcp")).resource).toBe(url);
+    const as = await read("/.well-known/oauth-authorization-server");
+    expect(as.authorization_endpoint).toBe(auth.authorizationUrl);
+    expect(as.token_endpoint).toBe(auth.tokenUrl);
+    expect(as.registration_endpoint).toBe(auth.registrationUrl);
+  });
 
   it("publishes discovery metadata and challenges a request without a token", async () => {
     const res = await call(new Request(`${ORIGIN}/mcp`, { method: "POST", body: "{}" }));

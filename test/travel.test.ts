@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import worker from "../src/index";
+import worker, { PARTNER_PLUGIN_HOST } from "../src/index";
 import { memoryRedis } from "../src/memory-redis";
 import { redisKv } from "../src/redis-kv";
 import { clearCatalogueCache, fold } from "../src/travel/catalogue";
+import { CARDS_URI } from "../src/travel/cards";
 import { channelFor, CHANNEL_PATHS } from "../src/travel/channels";
 import { clearDeviceCache, parseDevices } from "../src/travel/devices";
 import { allTools } from "../src/server";
@@ -186,6 +187,10 @@ describe("traveller app: connection", () => {
     expect(await google.json()).toEqual({ verification_tokens: ["t1", "t2"] });
     // The portal's token is built in; the variable replaces it.
     expect(await (await get("/.well-known/openai-apps-challenge", {})).text()).toMatch(/^[\w-]{43}$/);
+    // OpenAI checks one plugin per hostname, so the partner plugin's token is only on its own hostname.
+    const partner = (env: object) => worker.fetch(new Request(`https://${PARTNER_PLUGIN_HOST}/.well-known/openai-apps-challenge`), env as never, ctx);
+    expect(await (await partner({ OPENAI_PARTNER_APPS_CHALLENGE: "partner1", OPENAI_APPS_CHALLENGE: "abc123" })).text()).toBe("partner1");
+    expect((await partner({ OPENAI_APPS_CHALLENGE: "abc123", OAUTH_KV: redisKv(memoryRedis(), "t:") })).status).toBe(404);
     expect((await get("/.well-known/google-connected-apps", {})).status).toBe(404);
     // Muse reads one file: its name is the token, and it holds nothing else.
     const token = "1f9d2114f582cb325b2059a3ffaef463f2da4ce8c83faa0af726730cbf0be222";
@@ -274,15 +279,58 @@ describe("traveller app: search", () => {
 });
 
 describe("traveller app: ChatGPT address", () => {
-  it("has no purchase link or buying prompt in any result", async () => {
-    for (const [name, args] of [
-      ["search_travel_esims", { countries: ["Japan"], limit: 15 }],
-      ["get_travel_esim", { plan_id: "esim-japan-15days-10gb-all" }],
-      ["list_esim_destinations", {}],
-      ["get_esim_setup_steps", {}],
-    ] as const) {
-      const { raw } = await call(name, args, "/travel/v1/chatgpt");
-      expect(raw).not.toMatch(/getroamify\.com\/[a-z]{2}\/esim\/|utm_|checkout|To buy/i);
+  const PATH = "/travel/v1/chatgpt";
+  const request = async (path: string, method: string, params: object = {}) =>
+    (await (await post(path, { jsonrpc: "2.0", id: 1, method, params })).json()) as any;
+
+  it("links to plan pages, never to a cart or checkout", async () => {
+    const { raw, data } = await call("search_travel_esims", { countries: ["Japan"], limit: 15 }, PATH);
+    for (const plan of data.plans) expect(plan.link).toMatch(/^https:\/\/www\.getroamify\.com\/en\/esim\/[a-z-]+\/[a-z0-9-]+\/\?utm_source=chatgpt&utm_medium=ai_app$/);
+    expect(raw).not.toMatch(/checkout|\/cart/i);
+  });
+
+  it("ties the two plan tools to the cards, and no other tool", async () => {
+    const { result } = await request(PATH, "tools/list");
+    const withCards = result.tools.filter((t: any) => t._meta?.ui?.resourceUri === CARDS_URI);
+    expect(withCards.map((t: any) => t.name)).toEqual(["search_travel_esims", "get_travel_esim"]);
+    for (const t of withCards) expect(t._meta["openai/outputTemplate"]).toBe(CARDS_URI);
+    expect(withCards[0].inputSchema.properties.limit.maximum).toBe(8);
+  });
+
+  it("serves the cards with only Roamify's image host allowed", async () => {
+    const listed = (await request(PATH, "resources/list")).result.resources;
+    expect(listed.map((r: any) => r.uri)).toEqual([CARDS_URI]);
+    const [page] = (await request(PATH, "resources/read", { uri: CARDS_URI })).result.contents;
+    expect(page.mimeType).toBe("text/html;profile=mcp-app");
+    expect(page._meta.ui).toEqual({
+      prefersBorder: false,
+      domain: ORIGIN,
+      csp: { connectDomains: [], resourceDomains: ["https://imagedelivery.net"] },
+    });
+    // Everything is in the page itself: no script, style or font from elsewhere.
+    expect(page.text).not.toMatch(/<script[^>]+src|<link|@import|innerHTML/);
+    expect((await request(PATH, "resources/read", { uri: "ui://other" })).error).toBeDefined();
+  });
+
+  it("gives the cards the same plans as the text, plus a flag for each", async () => {
+    const { result } = await request(PATH, "tools/call", { name: "search_travel_esims", arguments: { countries: ["Japan"] } });
+    expect(JSON.parse(result.content[0].text)).toEqual(JSON.parse(JSON.stringify(result.structuredContent)));
+    const { flags } = result._meta["roamify/cards"];
+    expect(Object.keys(flags).sort()).toEqual(result.structuredContent.plans.map((p: any) => p.plan_id).sort());
+    expect(flags["esim-japan-7days-1gb-all"]).toMatch(/^https:\/\/imagedelivery\.net\/[^/]+\/countries\/flags\/japan\/public$/);
+    const one = (await request(PATH, "tools/call", { name: "get_travel_esim", arguments: { plan_id: "esim-asia-30days-5gb-all" } })).result;
+    expect(one.structuredContent.plan_id).toBe("esim-asia-30days-5gb-all");
+    expect(Object.keys(one._meta["roamify/cards"].flags)).toEqual(["esim-asia-30days-5gb-all"]);
+  });
+
+  it("leaves the other stores as they were reviewed", async () => {
+    for (const path of ["/travel/v1", "/travel/v1/claude", "/travel/v1/gemini", "/travel/v1/muse"]) {
+      const { result } = await request(path, "tools/list");
+      for (const t of result.tools) expect(t._meta).toBeUndefined();
+      expect(result.tools[0].inputSchema.properties.limit.maximum).toBe(15);
+      const answer = (await request(path, "tools/call", { name: "search_travel_esims", arguments: { countries: ["Japan"] } })).result;
+      expect(answer.structuredContent).toBeUndefined();
+      expect((await request(path, "resources/list")).error).toBeDefined();
     }
   });
 });
@@ -406,7 +454,7 @@ describe("traveller app: an eSIM someone already has", () => {
     expect(raw).not.toMatch(/500|Internal/);
   });
 
-  it("lists the top-ups for a plan, cheapest first, and links to the dashboard except in ChatGPT", async () => {
+  it("lists the top-ups for a plan, cheapest first, and links to the dashboard", async () => {
     const plan_id = "esim-europe-30days-5gb-all";
     const { data, raw } = await call("find_esim_top_ups", { plan_id });
     expect(data).toMatchObject({ plan: "Europe eSIM, 5 GB, 30 days", can_top_up: true });
@@ -419,7 +467,7 @@ describe("traveller app: an eSIM someone already has", () => {
     expect(raw).not.toContain("hidden");
 
     const chatgpt = await call("find_esim_top_ups", { plan_id }, "/travel/v1/chatgpt");
-    expect(chatgpt.raw).not.toContain("http");
+    expect(chatgpt.data.manage).toBe("https://www.getroamify.com/en/dashboard/esims/?utm_source=chatgpt&utm_medium=ai_app");
     expect(chatgpt.data.top_ups).toHaveLength(3);
   });
 
