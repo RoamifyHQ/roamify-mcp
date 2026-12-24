@@ -118,8 +118,9 @@ const searchTravelEsims: TravelTool = {
   description:
     "Find Roamify prepaid eSIM data plans for a trip. Give the countries (or one region, such as Europe) and, when known, " +
     "the trip length, the data needed and other needs. For several countries it returns only plans that work in all of them. " +
-    "Returns a short list with data, days, retail price in USD, hotspot use and the local networks. Use it when someone " +
-    "asks about Roamify plans or wants a travel eSIM or mobile data abroad. It does not place orders.",
+    "Returns a short list with data, days, retail price in USD, hotspot use and the networks in the countries asked for. After a " +
+    "region search, get_travel_esim lists the networks in each country. Use it when someone asks about Roamify plans or wants a " +
+    "travel eSIM or mobile data abroad. It does not place orders.",
   inputSchema: {
     type: "object",
     properties: {
