@@ -166,8 +166,9 @@ const searchTravelEsims: TravelTool = {
     let destinations: Destination[];
     let codes: string[] = [];
     const [first] = places;
-    if (first.kind === "product") {
+if (first.kind === "product") {
       destinations = (await Promise.all(first.destinations.map((d) => plansOf(d.code, ctx)))).flat();
+      codes = [...new Set(destinations.flatMap((d) => d.coverage.map((c) => c.code)))];
     } else {
       codes = [...new Set(places.flatMap((p) => (p.kind === "country" ? [p.code] : [])))];
       const covering = await plansCovering(first.code, ctx);
