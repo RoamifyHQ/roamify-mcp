@@ -12,6 +12,7 @@
     "generate": "node scripts/generate-tools.mjs",
     "check-generated": "node scripts/generate-tools.mjs && git diff --exit-code -- src/generated",
     "pack:chatgpt": "cd marketplace/openai && zip -qr -X ../roamify-chatgpt.zip plugin.json mcp.json assets",
+    "pack:chatgpt-partner": "cd marketplace/openai-partner && zip -qr -X ../roamify-partner-chatgpt.zip plugin.json mcp.json assets",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

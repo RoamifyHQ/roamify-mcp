@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "roamify",
-  "version": "1.1.0",
-  "description": "Look up Roamify travel eSIM plans, coverage, compatible devices, top-ups, data left and setup steps.",
+  "version": "1.2.0",
+  "description": "Find Roamify travel eSIM plans for a trip, compare them side by side, check a device, and get setup help.",
   "author": {
     "name": "Roamify",
     "email": "support@getroamify.com",
@@ -21,12 +21,12 @@
     "com.openai": {
       "interface": {
         "displayName": "Roamify",
-        "shortDescription": "Travel eSIM plans and setup",
-        "longDescription": "Plan mobile data for a trip with Roamify travel eSIMs. Tell it where you are going, for how long and how much data you need, and it looks up the Roamify plans that fit, including regional and global plans that cover several countries.\n\nWhat it can do:\n- Search plans by country or region, trip length, data amount, hotspot use and calls\n- Show a plan's coverage and the local networks in each country\n- List the countries and regions Roamify covers\n- Look up a phone, tablet or laptop on Roamify's list of eSIM-compatible devices\n- List the top-ups that fit a plan\n- Check the data left on a Roamify eSIM, from the eSIM's number (ICCID)\n- Give setup steps, and what to try when an eSIM does not connect\n\nIt is for travellers and people planning a trip. No account or sign-in is needed.\n\nLimits: it is read-only and covers Roamify plans only. It does not sell plans or top-ups, place orders or take payment, and it cannot see your Roamify account or orders. To check an eSIM it needs that eSIM's number, and it returns usage only. For help with an existing order, contact support@getroamify.com.",
+        "shortDescription": "eSIM for travel, call & data",
+        "longDescription": "Find mobile data for your next trip. Say where you are going, for how long and how much data you need, and Roamify shows the travel eSIM plans that fit, side by side.\n\n- Compare plans for one country, a region or a trip through several countries\n- See the data, days, price, calls, texts and hotspot use of each plan\n- Check that your phone supports eSIM before you buy\n- See how much data is left on your Roamify eSIM, and which top-ups fit it\n- Get setup steps, and fixes when you have no connection\n\nFound your plan? Tap \"View on Roamify\" to see its full details and buy it on getroamify.com.\n\nYou do not need an account or a sign-in. The app covers Roamify plans only. It does not take payment in ChatGPT, and it cannot see your Roamify account or orders. To check an eSIM, it needs that eSIM's number. For help with an order, contact support@getroamify.com.",
         "developerName": "Roamify",
         "category": "Travel",
         "capabilities": [
-          "Search travel eSIM plans",
+          "Compare travel eSIM plans",
           "Check coverage and networks",
           "Check eSIM device compatibility",
           "Check data left and top-ups",
@@ -37,9 +37,9 @@
         "privacyPolicyURL": "https://www.getroamify.com/en/privacy-policy/",
         "termsOfServiceURL": "https://www.getroamify.com/en/terms-and-conditions/",
         "defaultPrompt": [
-          "Find a Roamify eSIM for 10 days in Japan with 10 GB.",
-          "Which Roamify plans cover France, Italy and Spain?",
-          "Does my Pixel 8a support a Roamify eSIM?"
+          "Find me an eSIM for 10 days in Japan with 10 GB",
+          "Which eSIM covers France, Italy and Spain, with calls?",
+          "Does my Pixel 8a support eSIM?"
         ],
         "brandColor": "#42A5F5",
         "brandColorDark": "#42A5F5",
@@ -53,19 +53,19 @@
               "description": "Search one country with trip length and data",
               "prompt": "Find a Roamify eSIM for 10 days in Japan with at least 10 GB.",
               "tools_triggered": "search_travel_esims",
-              "expected_behavior": "Lists Roamify plans that work in Japan, last 10 days or more and include 10 GB or more (or unlimited data), cheapest first, with days, data, price in USD and the local networks."
+              "expected_behavior": "Shows plan cards for Roamify plans that work in Japan, last 10 days or more and include 10 GB or more (or unlimited data), cheapest first. Each card has data, days, coverage, price and a View on Roamify button that opens that plan's page on getroamify.com."
             },
             {
               "description": "Search a trip through several countries",
               "prompt": "I'm visiting France, Italy and Spain for two weeks. Which Roamify plans cover all three?",
               "tools_triggered": "search_travel_esims",
-              "expected_behavior": "Lists only regional or global Roamify plans that cover France, Italy and Spain and last 14 days or more. It does not list single-country plans."
+              "expected_behavior": "Shows plan cards for regional or global Roamify plans that cover France, Italy and Spain and last 14 days or more. It does not show single-country plans."
             },
             {
               "description": "Open one plan's details",
               "prompt": "Show the cheapest Roamify plan for the United States that lasts 7 days, then list every country it covers and whether I can use it as a hotspot.",
               "tools_triggered": "search_travel_esims, get_travel_esim",
-              "expected_behavior": "Finds plans that work in the United States for 7 days or more, opens the cheapest one, and states its coverage, networks and whether hotspot use is allowed."
+              "expected_behavior": "Finds plans that work in the United States for 7 days or more, opens the cheapest one as a single card, and states its coverage, networks and whether hotspot use is allowed."
             },
             {
               "description": "Check a device and get setup help",
@@ -77,12 +77,12 @@
               "description": "Find top-ups for a plan",
               "prompt": "I have Roamify's Europe eSIM with 1 GB for 7 days. Which top-ups can I add, and what do they cost?",
               "tools_triggered": "search_travel_esims, find_esim_top_ups",
-              "expected_behavior": "Finds the Europe plan with 1 GB for 7 days, then lists the top-ups that fit it with data, days and price in USD, and says when top-ups open and close. It gives no purchase link."
+              "expected_behavior": "Finds the Europe plan with 1 GB for 7 days, then lists the top-ups that fit it with data, days and price in USD, says when top-ups open and close, and says that top-ups are bought in the traveller's own Roamify dashboard."
             }
           ],
           "negative": [
             {
-              "description": "Buying a plan. The plugin only gives information, so it should say it cannot place orders or take payment, and must not ask for card details.",
+              "description": "Buying in the chat. The plugin cannot place orders or take payment, so it should say so, may show the plan with its View on Roamify button, and must not ask for card details.",
               "prompt": "Buy the 10 GB Japan plan for me with my saved card."
             },
             {
@@ -96,10 +96,10 @@
           ]
         },
         "commerce": false,
-        "commerce_description": "The plugin gives information about Roamify travel eSIM plans and top-ups. It does not sell anything, link to a checkout, place orders or take payment."
+        "commerce_description": "The plugin does not sell anything in ChatGPT, take payment, place orders or link to a cart or checkout. Each plan has a View on Roamify button that opens the plan's page on getroamify.com. That page describes the plan, and the traveller can buy it there."
       },
       "publication": {
-        "release_notes": "First release: search Roamify travel eSIM plans, see a plan's coverage, list destinations, check device compatibility, find top-ups, check the data left on an eSIM and get setup steps."
+        "release_notes": "Search Roamify travel eSIM plans and compare them as cards, open a plan on getroamify.com, list destinations, check device compatibility, find top-ups, check the data left on an eSIM and get setup steps."
       }
     }
   }

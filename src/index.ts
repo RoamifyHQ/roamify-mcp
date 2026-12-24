@@ -86,9 +86,18 @@ async function answer(request: Request, createMcpServer: () => ReturnType<typeof
 /** The traveller app for the app stores: public, read-only, no Roamify token. */
 function handleTravel(request: Request, env: Env, channel: Channel): Promise<Response> {
   return answer(request, () =>
-    createTravelServer({ channel, baseUrl: apiBaseUrl("production", env), userAgent: `roamify-travel/${VERSION}` }),
+    createTravelServer(
+      { channel, baseUrl: apiBaseUrl("production", env), userAgent: `roamify-travel/${VERSION}` },
+      new URL(request.url).origin,
+    ),
   );
 }
+
+/**
+ * The Roamify Partner plugin's own hostname for ChatGPT. It is the same server: OpenAI checks one plugin per
+ * hostname, and mcp.roamify.io holds the check for the Roamify plugin.
+ */
+export const PARTNER_PLUGIN_HOST = "partner-mcp.roamify.io";
 
 /** From the OpenAI plugin portal, for the Roamify plugin. Not a secret: anyone can read it at the address below. */
 const OPENAI_APPS_CHALLENGE = "FluVL1UkdDhi0l7kQyUIu2rHAAxq9mpjpK5L9J3i2c8";
@@ -97,9 +106,11 @@ const OPENAI_APPS_CHALLENGE = "FluVL1UkdDhi0l7kQyUIu2rHAAxq9mpjpK5L9J3i2c8";
 const MUSE_CHALLENGE = "1f9d2114f582cb325b2059a3ffaef463f2da4ce8c83faa0af726730cbf0be222";
 
 /** The files OpenAI, Google and Muse read to check that Roamify owns this domain. The tokens come from their consoles. */
-function domainVerification(pathname: string, env: Env): Response | undefined {
+function domainVerification({ hostname, pathname }: URL, env: Env): Response | undefined {
   if (pathname === "/.well-known/openai-apps-challenge") {
-    const token = env.OPENAI_APPS_CHALLENGE?.trim() || OPENAI_APPS_CHALLENGE;
+    const partner = hostname === PARTNER_PLUGIN_HOST;
+    const token = partner ? env.OPENAI_PARTNER_APPS_CHALLENGE?.trim() : env.OPENAI_APPS_CHALLENGE?.trim() || OPENAI_APPS_CHALLENGE;
+    if (!token) return undefined;
     return new Response(token, { headers: { "content-type": "text/plain; charset=utf-8" } });
   }
   if (pathname === `/.well-known/muse-challenge/${MUSE_CHALLENGE}`) {
@@ -205,7 +216,7 @@ function providerFor(origin: string): OAuthProvider<Env> {
     resourceMetadata: {
       resource,
       authorization_servers: [origin],
-      resource_name: "Roamify",
+      resource_name: "Roamify Partner",
       resource_documentation: "https://github.com/RoamifyHQ/roamify-mcp#readme",
     } as { resource: string; authorization_servers: string[] },
     // Compatibility for clients that send a Roamify API token themselves
@@ -235,7 +246,7 @@ export default {
       url.protocol = "https:";
       request = new Request(url, request);
     }
-    const verification = domainVerification(url.pathname, env);
+    const verification = domainVerification(url, env);
     if (verification) return verification;
     if (url.pathname === TRAVEL_PATH || url.pathname.startsWith(`${TRAVEL_PATH}/`)) {
       const channel = channelFor(url.pathname);

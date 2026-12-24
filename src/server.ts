@@ -133,7 +133,7 @@ export function createServer({ environment, scopes, ctx }: ServerOptions): Serve
   const hiddenScopes = [...new Set(allTools.filter((t) => !granted.has(t.scope)).map((t) => t.scope))];
 
   const server = new Server(
-    { name: "roamify", title: "Roamify", version: VERSION },
+    { name: "roamify", title: "Roamify Partner", version: VERSION },
     {
       capabilities: { tools: {} },
       jsonSchemaValidator: new CfWorkerJsonSchemaValidator(),
@@ -174,7 +174,8 @@ export function createServer({ environment, scopes, ctx }: ServerOptions): Serve
             `isUnlimited is set. To choose a plan for a trip with a minimum length or data amount, use find_esim_plans.`
           : t.description,
       inputSchema: listedSchema(t),
-      annotations: t.annotations,
+      // Stores ask for every hint, and a missing destructiveHint counts as true.
+      annotations: { destructiveHint: !t.annotations.readOnlyHint, ...t.annotations },
     })),
   }));
 

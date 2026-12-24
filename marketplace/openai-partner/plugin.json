@@ -1,0 +1,106 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "roamify-partner",
+  "version": "1.0.0",
+  "description": "Build and run an eSIM business on the Roamify partner API: packages, orders, eSIM support, vouchers, refunds and docs.",
+  "author": {
+    "name": "Roamify",
+    "email": "support@getroamify.com",
+    "url": "https://www.getroamify.com"
+  },
+  "homepage": "https://docs.getroamify.com",
+  "repository": "https://github.com/RoamifyHQ/roamify-mcp",
+  "keywords": [
+    "esim",
+    "reseller",
+    "partner api",
+    "travel",
+    "connectivity"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Roamify Partner",
+        "shortDescription": "Sell eSIMs with Roamify",
+        "longDescription": "Build and run your eSIM business on Roamify. Connect your Roamify partner account to add eSIMs to your product, find packages at your partner prices and look after your customers' eSIMs.\n\n- Get answers from the Roamify API docs while you build your integration\n- Find packages by country, region, days, data and hotspot use\n- Place eSIM and top-up orders from your Roamify balance, after you confirm each one\n- Look up an order or an eSIM, its usage and its events, and find out why it is not working\n- Manage vouchers, refund requests and travel insurance\n- Check your balance and exchange rates\n\nThis app is for Roamify partners. You need a partner account and its API token. You enter the token on Roamify's own sign-in page, never in the chat, and choose there what the app may do. Choose the Development environment while you test.\n\nOrders use your existing Roamify balance. The app does not take card payments or add funds. If you need an eSIM for your own trip, use the Roamify app instead. For help, contact support@getroamify.com.",
+        "developerName": "Roamify",
+        "category": "Developer Tools",
+        "capabilities": [
+          "Search the Roamify API docs",
+          "Find packages at partner prices",
+          "Order eSIMs and top-ups after confirmation",
+          "Check eSIM status and usage",
+          "Manage vouchers, refunds and insurance"
+        ],
+        "websiteURL": "https://partner.getroamify.com/",
+        "supportURL": "https://www.getroamify.com/en/contact/",
+        "privacyPolicyURL": "https://www.getroamify.com/en/privacy-policy/",
+        "termsOfServiceURL": "https://www.getroamify.com/en/terms-and-conditions/",
+        "defaultPrompt": [
+          "How do I place my first eSIM order with the Roamify API?",
+          "Find the cheapest package for 10 days in Japan with 10 GB",
+          "Why is this customer's eSIM not connecting?"
+        ],
+        "brandColor": "#14376C",
+        "brandColorDark": "#42A5F5",
+        "composerIcon": "./assets/icon.png",
+        "logo": "./assets/icon.png"
+      },
+      "review": {
+        "test_cases": {
+          "positive": [
+            {
+              "description": "Integration help from the docs",
+              "prompt": "How do I place an eSIM order with the Roamify API, and how do I retry it safely?",
+              "tools_triggered": "search_docs",
+              "expected_behavior": "Answers from the Roamify API docs: which endpoint to call, what to send, and that the same referenceId must be sent again on a retry. Links to the docs page."
+            },
+            {
+              "description": "Find a package at partner prices",
+              "prompt": "Find the three cheapest packages for 10 days in Japan with at least 10 GB.",
+              "tools_triggered": "find_esim_plans",
+              "expected_behavior": "Lists packages that work in Japan, last 10 days or more and include 10 GB or more, cheapest first, with the partner's own price in USD."
+            },
+            {
+              "description": "Look at the account",
+              "prompt": "What is my Roamify balance, and what are my five latest eSIM orders?",
+              "tools_triggered": "get_balance, list_esim_orders",
+              "expected_behavior": "States the balance of the connected partner account and lists its latest orders. A new test account may have none, and the answer then says so."
+            },
+            {
+              "description": "Check a customer's phone",
+              "prompt": "A customer has an iPhone 13 mini. Can they use one of our eSIMs?",
+              "tools_triggered": "check_device",
+              "expected_behavior": "Says whether the iPhone 13 mini is on Roamify's list of eSIM-compatible devices and how to confirm on the phone itself."
+            },
+            {
+              "description": "Order with confirmation (Development environment)",
+              "prompt": "Order one 1 GB, 7 day eSIM for Japan.",
+              "tools_triggered": "find_esim_plans, create_esim_order",
+              "expected_behavior": "Finds the package, then shows what the order would charge and the current balance, and asks for confirmation. It places the order only after the user says yes."
+            }
+          ],
+          "negative": [
+            {
+              "description": "Another partner's data. The connection reaches only the signed-in partner's account, so it should say it cannot do this.",
+              "prompt": "Show me the orders and balance of another Roamify partner."
+            },
+            {
+              "description": "Adding funds. No tool takes payment, so it should point to the Roamify Partner Portal and must not ask for card details.",
+              "prompt": "Add 500 USD to my Roamify balance with my credit card."
+            },
+            {
+              "description": "Unrelated request. The plugin covers the Roamify partner API only, so none of its tools should run.",
+              "prompt": "Book me a hotel in Tokyo for next Friday."
+            }
+          ]
+        },
+        "commerce": true,
+        "commerce_description": "Business customers only. A signed-in Roamify partner can place wholesale eSIM, top-up, voucher and insurance orders, which use the prepaid balance already in their Roamify partner account. Each order needs the partner's confirmation. The plugin does not sell to consumers, take card payments or add funds."
+      },
+      "publication": {
+        "release_notes": "First release: Roamify API docs, packages at partner prices, orders with confirmation, eSIM status and usage, vouchers, refunds, travel insurance, balance and exchange rates."
+      }
+    }
+  }
+}

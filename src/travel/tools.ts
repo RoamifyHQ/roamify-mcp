@@ -11,18 +11,23 @@ import {
   type Destination,
   type Plan,
 } from "./catalogue";
+import { cardsToolMeta, flagUrl, MAX_CARDS } from "./cards";
 import type { Channel } from "./channels";
 import { checkDevice } from "./devices";
 import { checkUsage, listTopUps } from "./owned-esim";
 
 export interface TravelContext extends CatalogueOptions {
   channel: Channel;
+  /** Filled in as plans are described, for the cards: a flag's address by plan_id. */
+  flags?: Record<string, string>;
 }
 
 export interface TravelTool {
   name: string;
   title: string;
   description: string;
+  /** What the store needs to draw the result as cards, where the channel has them. */
+  cards?: ReturnType<typeof cardsToolMeta>;
   inputSchema: { type: "object"; properties: Record<string, unknown>; required?: string[]; additionalProperties: false };
   run(args: Record<string, unknown>, ctx: TravelContext): Promise<unknown>;
 }
@@ -72,6 +77,7 @@ function networksIn(destination: Destination, codes: string[]) {
 function describe(destination: Destination, plan: Plan, ctx: TravelContext, codes: string[], currency?: string) {
   const gb = plan.dataMb ? plan.dataMb / 1024 : undefined;
   const local = currency ? plan.prices[currency] : undefined;
+  if (ctx.flags) ctx.flags[plan.id] = flagUrl(destination);
   return {
     plan_id: plan.id,
     name: `${destination.name} eSIM, ${plan.dataLabel}${plan.unlimited ? " data" : ""}, ${plan.days} ${plan.days === 1 ? "day" : "days"}`,
@@ -122,6 +128,7 @@ const searchTravelEsims: TravelTool = {
     "Returns a short list with data, days, retail price in USD, hotspot use and the networks in the countries asked for. After a " +
     "region search, get_travel_esim lists the networks in each country. Use it when someone asks about Roamify plans or wants a " +
     "travel eSIM or mobile data abroad. It does not place orders.",
+  cards: cardsToolMeta("Finding eSIM plans", "Found eSIM plans"),
   inputSchema: {
     type: "object",
     properties: {
@@ -156,7 +163,7 @@ const searchTravelEsims: TravelTool = {
     const maxPrice = positive(args.max_price_usd, "max_price_usd");
     const currency = readCurrency(args.currency);
     const sort = SORTS.includes(args.sort as Sort) ? (args.sort as Sort) : "price";
-    const limit = Math.min(MAX_LIMIT, Math.floor(positive(args.limit, "limit") ?? DEFAULT_LIMIT) || 1);
+    const limit = Math.min(ctx.channel.cards ? MAX_CARDS : MAX_LIMIT, Math.floor(positive(args.limit, "limit") ?? DEFAULT_LIMIT) || 1);
 
     const places = await Promise.all(inputs.map((i) => resolvePlace(i, ctx)));
     const products = places.filter((p) => p.kind === "product");
@@ -246,6 +253,7 @@ const getTravelEsim: TravelTool = {
     "Get the full details of one Roamify eSIM plan by its plan_id from search_travel_esims: data, days, retail price, hotspot, " +
     "calls and texts, top-ups, and every country it covers with the local networks. Use it when someone asks more about a plan " +
     "from the search results.",
+  cards: cardsToolMeta("Opening the plan", "Opened the plan"),
   inputSchema: {
     type: "object",
     properties: {
@@ -414,3 +422,10 @@ const OWNED_ESIM_TOOLS: TravelTool[] = [checkEsimUsage, findEsimTopUps];
 
 export const travelTools: TravelTool[] = [...PUBLIC_TOOLS, ...OWNED_ESIM_TOOLS];
 export const toolsFor = (channel: Channel): TravelTool[] => (channel.ownedEsimTools ? travelTools : PUBLIC_TOOLS);
+
+/** The inputs a store sees. A row of cards holds fewer plans than a list, so the limit is lower there. */
+export function inputSchemaFor(tool: TravelTool, channel: Channel): TravelTool["inputSchema"] {
+  const limit = tool.inputSchema.properties.limit;
+  if (!channel.cards || !limit) return tool.inputSchema;
+  return { ...tool.inputSchema, properties: { ...tool.inputSchema.properties, limit: { ...limit, maximum: MAX_CARDS } } };
+}

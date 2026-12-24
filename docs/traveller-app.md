@@ -46,7 +46,7 @@ Prices are the retail prices on getroamify.com, in US dollars. Prices in another
 - It covers Roamify plans only.
 - It cannot see your Roamify account, orders or list of eSIMs. It can check one eSIM at a time, and only when you give its number.
 - Anyone who has an eSIM's number can check its usage, as on getroamify.com. The answer never says whose eSIM it is, and never holds a QR code or activation code.
-- You buy on [getroamify.com](https://www.getroamify.com/en/). In ChatGPT the app gives plan and top-up information without purchase links.
+- You buy on [getroamify.com](https://www.getroamify.com/en/), not in the assistant. Each plan links to its own page there. In ChatGPT, plans also appear as cards with a View on Roamify button.
 - An unlimited plan can slow down after heavy use. Its page gives the limit under fair use policy.
 
 ## Privacy
