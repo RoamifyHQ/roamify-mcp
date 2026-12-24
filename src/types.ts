@@ -47,7 +47,7 @@ export interface Env {
   /** Optional overrides of the API base URLs, mainly for tests. */
   PRODUCTION_API_URL?: string;
   DEVELOPMENT_API_URL?: string;
-  /** Domain check token from the OpenAI plugin portal. Public by design. */
+  /** Replaces the OpenAI domain check token in src/index.ts, if the portal issues a new one. Public by design. */
   OPENAI_APPS_CHALLENGE?: string;
   /** Domain check token from Google Connected Console; comma-separated when there are several. Public by design. */
   GOOGLE_CONNECTED_APPS_TOKENS?: string;

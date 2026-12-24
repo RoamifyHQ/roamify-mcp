@@ -57,7 +57,7 @@ Reviewer instructions: connect to the URL with no authentication and run the use
 
 1. Complete business verification in [organization settings](https://platform.openai.com/settings/organization/general).
 2. Run `npm run pack:chatgpt` and upload `marketplace/roamify-chatgpt.zip`. It fills in the listing, five positive and three negative test cases, and the release notes.
-3. Under MCPs, connect the server. Copy the domain token into the `OPENAI_APPS_CHALLENGE` variable in Vercel, redeploy, and check `https://mcp.roamify.io/.well-known/openai-apps-challenge`.
+3. Under MCP, connect the server and select **Verify Domain**. The token is built into `src/index.ts` and served at `https://mcp.roamify.io/.well-known/openai-apps-challenge`. If the portal issues a new one, change it there.
 4. Record a short video of the test cases in ChatGPT developer mode and add its URL under Review details.
 5. Submit, then publish after approval.
 

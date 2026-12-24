@@ -151,14 +151,15 @@ describe("traveller app: connection", () => {
     expect((await post("/mcp", { jsonrpc: "2.0", id: 1, method: "tools/list" })).status).toBe(401);
   });
 
-  it("serves the domain check files only when their tokens are set", async () => {
+  it("serves the domain check files", async () => {
     const get = (path: string, env: object) => worker.fetch(new Request(`${ORIGIN}${path}`), env as never, ctx);
     const openai = await get("/.well-known/openai-apps-challenge", { OPENAI_APPS_CHALLENGE: "abc123\n" });
     expect(await openai.text()).toBe("abc123");
     expect(openai.headers.get("content-type")).toContain("text/plain");
     const google = await get("/.well-known/google-connected-apps", { GOOGLE_CONNECTED_APPS_TOKENS: "t1, t2" });
     expect(await google.json()).toEqual({ verification_tokens: ["t1", "t2"] });
-    expect((await get("/.well-known/openai-apps-challenge", {})).status).toBe(404);
+    // The portal's token is built in; the variable replaces it.
+    expect(await (await get("/.well-known/openai-apps-challenge", {})).text()).toMatch(/^[\w-]{43}$/);
     expect((await get("/.well-known/google-connected-apps", {})).status).toBe(404);
   });
 });
@@ -196,6 +197,9 @@ describe("traveller app: search", () => {
   it("searches a region with its variants, but not mixed with countries", async () => {
     const { data } = await call("search_travel_esims", { countries: ["Europe"] });
     expect(data.plans.map((p: any) => p.plan_id)).toEqual(["esim-europe-lite-7days-1gb-all", "esim-europe-30days-5gb-all"]);
+    // Networks are listed once per product, not repeated on each plan.
+    expect(data.networks_by_product).toEqual({ "Europe Lite": { France: "Orange 5G" }, Europe: { France: "Orange 5G" } });
+    expect(data.plans.every((p: any) => p.networks === undefined)).toBe(true);
     expect((await call("search_travel_esims", { countries: ["Europe", "Japan"] })).isError).toBe(true);
   });
 

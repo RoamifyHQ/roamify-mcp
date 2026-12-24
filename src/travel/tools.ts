@@ -166,9 +166,8 @@ const searchTravelEsims: TravelTool = {
     let destinations: Destination[];
     let codes: string[] = [];
     const [first] = places;
-if (first.kind === "product") {
+    if (first.kind === "product") {
       destinations = (await Promise.all(first.destinations.map((d) => plansOf(d.code, ctx)))).flat();
-      codes = [...new Set(destinations.flatMap((d) => d.coverage.map((c) => c.code)))];
     } else {
       codes = [...new Set(places.flatMap((p) => (p.kind === "country" ? [p.code] : [])))];
       const covering = await plansCovering(first.code, ctx);
@@ -211,12 +210,17 @@ if (first.kind === "product") {
     }
 
     const shown = fits.sort(compare(sort)).slice(0, limit);
+    // A region's plans share one long coverage list, so it is given once per product, not on every plan.
+    const regions = first.kind === "product" ? [...new Set(shown.map((r) => r.destination))] : [];
     const missingCurrency = currency && !shown.some((r) => r.plan.prices[currency]);
     return {
       ...base,
       plans_found: fits.length,
       sorted_by: sort,
       plans: shown.map((r) => describe(r.destination, r.plan, ctx, codes, currency)),
+      ...(regions.length
+        ? { networks_by_product: Object.fromEntries(regions.map((d) => [d.name, networksIn(d, d.coverage.map((c) => c.code))])) }
+        : {}),
       notes: [
         ...(shown.some((r) => r.plan.unlimited)
           ? ["Unlimited plans can slow down after heavy use. The fair use policy on each plan's page gives the limit."]
