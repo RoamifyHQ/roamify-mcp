@@ -258,7 +258,9 @@ export default {
     }
     let response: Response;
     try {
-      response = await providerFor(url.origin).fetch(request, env, ctx);
+      // The provider keeps its helpers on env and reuses any it finds there. A copy per request stops one
+      // hostname's helpers from being used for another, which would tie the sign-in to the wrong address.
+      response = await providerFor(url.origin).fetch(request, { ...env }, ctx);
     } catch (error) {
       if (!(error instanceof StoreNotConfiguredError)) throw error;
       response = json({ error: "temporarily_unavailable", error_description: error.message }, 503);
