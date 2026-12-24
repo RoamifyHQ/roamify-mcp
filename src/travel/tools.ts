@@ -13,6 +13,7 @@ import {
 } from "./catalogue";
 import type { Channel } from "./channels";
 import { checkDevice } from "./devices";
+import { checkUsage, listTopUps } from "./owned-esim";
 
 export interface TravelContext extends CatalogueOptions {
   channel: Channel;
@@ -26,7 +27,7 @@ export interface TravelTool {
   run(args: Record<string, unknown>, ctx: TravelContext): Promise<unknown>;
 }
 
-/** Every tool only reads Roamify's own public catalogue and device list. */
+/** Every tool only reads what getroamify.com shows anyone: the catalogue, the device list, top-ups, and one eSIM's usage by its number. */
 export const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 
 const MAX_COUNTRIES = 10;
@@ -369,4 +370,47 @@ const getEsimSetupSteps: TravelTool = {
   },
 };
 
-export const travelTools: TravelTool[] = [searchTravelEsims, getTravelEsim, listEsimDestinations, checkEsimDevice, getEsimSetupSteps];
+const checkEsimUsage: TravelTool = {
+  name: "check_esim_usage",
+  title: "Check data left on an eSIM",
+  description:
+    "Check how much data, and any calls and texts, are left on a Roamify eSIM, whether it is active, when it ends, and what to do if it " +
+    "is not working. Needs the eSIM's number (ICCID), which the traveller finds in the email from Roamify, in their Roamify " +
+    "dashboard, or in the phone's eSIM settings. Use it when someone asks how much data they have left or why their Roamify eSIM " +
+    "has stopped working. It returns nothing about who owns the eSIM.",
+  inputSchema: {
+    type: "object",
+    properties: { iccid: { type: "string", minLength: 18, maxLength: 30, description: "The eSIM's number (ICCID): 18 to 22 digits starting with 89. Spaces are fine." } },
+    required: ["iccid"],
+    additionalProperties: false,
+  },
+  run: async (args, ctx) => checkUsage(text(args.iccid), ctx),
+};
+
+const findEsimTopUps: TravelTool = {
+  name: "find_esim_top_ups",
+  title: "Find top-ups for a plan",
+  description:
+    "List the top-ups that fit a Roamify eSIM plan, with data, days and price in USD, or say that the plan takes none. Needs the " +
+    "plan_id: when someone names the plan they have, find it with search_travel_esims first. Use it when someone wants more data on " +
+    "the eSIM they already have, or asks before buying whether a plan can be topped up. It does not buy the top-up.",
+  inputSchema: {
+    type: "object",
+    properties: { plan_id: { type: "string", description: "The plan_id from search_travel_esims, such as esim-europe-7days-1gb-all." } },
+    required: ["plan_id"],
+    additionalProperties: false,
+  },
+  async run(args, ctx) {
+    const planId = text(args.plan_id);
+    if (!/^[A-Za-z0-9-]{3,120}$/.test(planId)) throw new ToolInputError("plan_id must be a plan_id from search_travel_esims.");
+    const hit = await findPlan(planId, ctx);
+    if (!hit) throw new ToolInputError(`No plan on sale has the id ${planId}. Use search_travel_esims to find current plans.`);
+    return listTopUps(hit.destination, hit.plan, ctx);
+  },
+};
+
+const PUBLIC_TOOLS: TravelTool[] = [searchTravelEsims, getTravelEsim, listEsimDestinations, checkEsimDevice, getEsimSetupSteps];
+const OWNED_ESIM_TOOLS: TravelTool[] = [checkEsimUsage, findEsimTopUps];
+
+export const travelTools: TravelTool[] = [...PUBLIC_TOOLS, ...OWNED_ESIM_TOOLS];
+export const toolsFor = (channel: Channel): TravelTool[] => (channel.ownedEsimTools ? travelTools : PUBLIC_TOOLS);

@@ -207,7 +207,16 @@ In the tables below, "charges your balance" means `roamify:order`, "cannot be un
 
 ## Traveller app
 
-The same deployment serves a second, public MCP server for the app stores at `https://mcp.roamify.io/travel/v1`. It has five read-only tools, needs no sign-in, and shows retail prices from `GET /api/esim/generic/packages`. It shares no tools, tokens or partner prices with the partner server.
+The same deployment serves a second, public MCP server for the app stores at `https://mcp.roamify.io/travel/v1`. Its tools are read-only, need no sign-in, and show the consumer catalogue and retail prices from `GET /api/esim/generic/packages`. A plan sold only to consumers appears there by itself.
+
+It shares no tools, tokens or partner prices with the partner server at `/mcp`:
+
+| | `/mcp` | `/travel/v1` |
+| --- | --- | --- |
+| For | Partners, through their API token | Travellers, no sign-in |
+| Plans and prices | Partner catalogue | Consumer catalogue, retail prices |
+| Can change things | Yes, within the scopes granted | No |
+| Usage and top-ups | For the partner's own eSIMs | One eSIM by its number; top-ups by plan |
 
 | Read | For |
 | --- | --- |
@@ -282,6 +291,6 @@ The server holds no Roamify credentials of its own.
 | `src/extra-tools.ts` | `check_usage`, `diagnose_esim`, `search_docs` |
 | `src/roamify.ts` | Builds and sends the Roamify API request |
 | `src/environments.ts` | Production and Development API URLs |
-| `src/travel/` | Traveller app: store addresses, retail catalogue, device list, tools |
+| `src/travel/` | Traveller app: store addresses, retail catalogue, device list, usage and top-ups, tools |
 | `marketplace/` | Store listings and the ChatGPT plugin package |
 | `test/` | Vitest tests |

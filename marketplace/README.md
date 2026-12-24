@@ -11,7 +11,11 @@ One read-only MCP server, four store listings. Each store has its own address, s
 
 **Why ChatGPT has no purchase links.** [OpenAI's plugin guidelines](https://developers.openai.com/plugins/plugin-guidelines), section 5.1, allow commerce for physical goods only and rule out links to a checkout or purchase page. An eSIM plan is a digital service. If OpenAI confirms in writing that links are fine, change `purchaseLinks` for `chatgpt` in `src/travel/channels.ts`, update the test and `openai/plugin.json`, and submit again.
 
-**Before changing a tool.** Google and Muse review a snapshot of the tools. Put a change to a tool's name, inputs or meaning on `/travel/v2`.
+**Adding a tool.** New tools go on `/travel/v1`. Each store lists the tools it reviewed, so update the listing at the same time. To hold a tool back for one store, use its switch in `src/travel/channels.ts`.
+
+**Changing a tool.** Google and Muse review a snapshot of the tools. A change to a tool's name, inputs or meaning needs a new version, such as `/travel/v2`.
+
+**After Claude approves the listing.** Set `ownedEsimTools` to `true` for `claude` in `src/travel/channels.ts` and update the test. In the same step, edit the listing: add `check_esim_usage` and `find_esim_top_ups`, and replace the last sentence of the description with "The connector cannot place orders, take payment, or see your Roamify account or orders. To check the data left on an eSIM, it needs that eSIM's number." Then remove the note about Claude from `docs/traveller-app.md`.
 
 ## Shared details
 
@@ -27,6 +31,7 @@ One read-only MCP server, four store listings. Each store has its own address, s
 | Icon | `openai/assets/icon.png` (512 x 512 PNG) |
 | Authentication | None. No test account is needed. |
 | Data | Reads only. Roamify's own API and website. No health data, ads or sponsored content. |
+| Test eSIM | `check_esim_usage` needs a real eSIM number. Give reviewers one from a Roamify test order, in the store's private notes only. |
 
 ## Claude
 
@@ -68,7 +73,7 @@ The preview needs an application first: [apply here](https://connected.google.co
 | Field | Value |
 | --- | --- |
 | Description | Find Roamify travel eSIM plans for your trip, check that your phone supports eSIM, and get setup steps. |
-| Capabilities | Search travel eSIM plans by country, trip length and data; See plan coverage and local networks; Check eSIM device compatibility; Get eSIM setup steps |
+| Capabilities | Search travel eSIM plans by country, trip length and data; See plan coverage and local networks; Check eSIM device compatibility; Check data left and find top-ups; Get eSIM setup steps |
 | Example prompts | @Roamify find an eSIM for 10 days in Japan with 10 GB; @Roamify which plans cover France, Italy and Spain; Can my Pixel 8a use a Roamify eSIM |
 | Authentication | No |
 
@@ -84,8 +89,8 @@ Domain check: put the token from the console in `GOOGLE_CONNECTED_APPS_TOKENS` i
 | API or MCP docs | The documentation link above |
 | Example prompts | Same as Claude's use cases |
 
-**Tool classes.** All five tools are Read: `search_travel_esims`, `get_travel_esim`, `list_esim_destinations`, `check_esim_device`, `get_esim_setup_steps`. None writes, sends or pays.
+**Tool classes.** All seven tools are Read: `search_travel_esims`, `get_travel_esim`, `list_esim_destinations`, `check_esim_device`, `get_esim_setup_steps`, `check_esim_usage`, `find_esim_top_ups`. None writes, sends or pays.
 
 **How it improves on browsing.** One request filters the live catalogue by trip length, data, hotspot and price, and for several countries returns only plans that work in every one.
 
-**Data processing.** Receives tool inputs only (countries, trip length, data amount, device model). No personal data is asked for. Requests are not stored by the app. Errors are logged without the traveller's inputs.
+**Data processing.** Receives tool inputs only (countries, trip length, data amount, device model, plan id, and an eSIM number when someone asks about their data). No name, email, location or payment details are asked for. The eSIM number is used for that one lookup: it is not stored or logged by the app, and only its last four digits are returned.
