@@ -2,6 +2,7 @@
   "name": "roamify-mcp",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "MCP server for the Roamify partner API, hosted on Vercel at mcp.roamify.io",
   "type": "module",
   "scripts": {
