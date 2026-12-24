@@ -174,6 +174,15 @@ export async function checkToken(token: string, environment: Environment, env: E
     return { ok: false, message: `Couldn't reach the Roamify ${label} API. Try again in a moment.` };
   }
   if (response.ok) return { ok: true };
+  if (response.status === 403 && /ip address/i.test(await response.text().catch(() => ""))) {
+    // The key is right. A new or rotated key keeps the same list, so copying it again cannot help.
+    return {
+      ok: false,
+      message:
+        `Roamify ${label} knows that key, but the key only works from the IP addresses on its allowlist, and this server is not one of them. ` +
+        "Rotating the key keeps the list. Use a key without an IP allowlist, or ask Roamify support to remove the list from this one.",
+    };
+  }
   if ([401, 403, 404].includes(response.status)) {
     return {
       ok: false,

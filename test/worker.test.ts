@@ -27,6 +27,7 @@ const DOCS = [
 
 let env: { OAUTH_KV: KVNamespace; DEFAULT_ENVIRONMENT: string };
 let upstream: Request[] = [];
+const LISTED_TOKEN = "roamify_works_from_listed_addresses_only";
 const ctx = { waitUntil: () => undefined, passThroughOnException: () => undefined } as unknown as ExecutionContext;
 
 beforeEach(() => {
@@ -37,6 +38,9 @@ beforeEach(() => {
     if (url.host === "docs.getroamify.com") return new Response(DOCS);
     upstream.push(input);
     const auth = input.headers.get("authorization");
+    if (auth === `Bearer ${LISTED_TOKEN}`) {
+      return Response.json({ message: "API key access not allowed from this IP address", status: "failed" }, { status: 403 });
+    }
     if (auth !== `Bearer ${GOOD_TOKEN}`) return Response.json({ error: "Not found" }, { status: 404 });
     if (url.pathname === "/api/balance") {
       return Response.json({ status: "success", data: { balance: 3, currency: "USD" } });
@@ -523,6 +527,17 @@ describe("OAuth", () => {
       expect(await res.text()).toContain("shortened key");
       expect(upstream).toHaveLength(0);
     }
+  });
+
+  it("says when a key is refused for its IP allowlist, not for how it was copied", async () => {
+    const { challenge } = await pkce();
+    const { handle, cookie } = await openConsent(await register(), challenge);
+    const res = await submit(handle, cookie, { token: LISTED_TOKEN, environment: "development" });
+    expect(res.status).toBe(400);
+    const html = await res.text();
+    expect(html).toContain("IP addresses on its allowlist");
+    expect(html).not.toContain("copied the whole token");
+    expect(html).not.toContain(LISTED_TOKEN);
   });
 
   it("shows an error and keeps the form when the token is wrong", async () => {

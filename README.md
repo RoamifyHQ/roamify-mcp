@@ -69,7 +69,7 @@ With a header token, pick Development with any one of these. Limit what the clie
 
 The server is its own OAuth 2.1 authorization server, built on Cloudflare's [`workers-oauth-provider`](https://github.com/cloudflare/workers-oauth-provider). Clients register themselves through dynamic client registration, then send you to `/authorize`.
 
-On that page you paste your Roamify API token, choose the environment and tick the scopes. The server checks the token against the Roamify API (`GET /api/balance`) before it issues anything, and shows an error if Roamify rejects it. The client then gets its own access and refresh tokens, never your Roamify token. Your Roamify token is kept encrypted in Redis with the grant, so only a valid access token can unlock it. Revoke the grant by signing out in the client, or rotate the API key in the Partner Portal.
+On that page you paste your Roamify API token, choose the environment and tick the scopes. The server checks the token against the Roamify API (`GET /api/balance`) before it issues anything, and shows an error if Roamify rejects it. A key with an IP allowlist doesn't work here, because the calls come from this server and not from your own addresses. The client then gets its own access and refresh tokens, never your Roamify token. Your Roamify token is kept encrypted in Redis with the grant, so only a valid access token can unlock it. Revoke the grant by signing out in the client, or rotate the API key in the Partner Portal.
 
 With a header token, the server passes it to the Roamify API for each call and stores nothing.
 
