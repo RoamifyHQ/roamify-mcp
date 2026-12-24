@@ -1,0 +1,105 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "roamify",
+  "version": "1.0.0",
+  "description": "Look up Roamify travel eSIM plans, coverage, compatible devices and setup steps.",
+  "author": {
+    "name": "Roamify",
+    "email": "support@getroamify.com",
+    "url": "https://www.getroamify.com"
+  },
+  "homepage": "https://www.getroamify.com/en/",
+  "repository": "https://github.com/RoamifyHQ/roamify-mcp",
+  "keywords": [
+    "esim",
+    "travel",
+    "roaming",
+    "mobile data",
+    "connectivity"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Roamify",
+        "shortDescription": "Travel eSIM plans and setup",
+        "longDescription": "Plan mobile data for a trip with Roamify travel eSIMs. Tell it where you are going, for how long and how much data you need, and it looks up the Roamify plans that fit, including regional and global plans that cover several countries.\n\nWhat it can do:\n- Search plans by country or region, trip length, data amount, hotspot use and calls\n- Show a plan's coverage and the local networks in each country\n- List the countries and regions Roamify covers\n- Look up a phone, tablet or laptop on Roamify's list of eSIM-compatible devices\n- Give setup steps, and what to try when an eSIM does not connect\n\nIt is for travellers and people planning a trip. No account or sign-in is needed.\n\nLimits: it is read-only and covers Roamify plans only. It does not sell plans, place orders or take payment, and it cannot see your Roamify account, orders or eSIMs. For help with an existing order, contact support@getroamify.com.",
+        "developerName": "Roamify",
+        "category": "Travel",
+        "capabilities": [
+          "Search travel eSIM plans",
+          "Check coverage and networks",
+          "Check eSIM device compatibility",
+          "Get eSIM setup steps"
+        ],
+        "websiteURL": "https://www.getroamify.com/en/",
+        "supportURL": "https://www.getroamify.com/en/contact/",
+        "privacyPolicyURL": "https://www.getroamify.com/en/privacy-policy/",
+        "termsOfServiceURL": "https://www.getroamify.com/en/terms-and-conditions/",
+        "defaultPrompt": [
+          "Find a Roamify eSIM for 10 days in Japan with 10 GB.",
+          "Which Roamify plans cover France, Italy and Spain?",
+          "Does my Pixel 8a support a Roamify eSIM?"
+        ],
+        "brandColor": "#42A5F5",
+        "brandColorDark": "#42A5F5",
+        "composerIcon": "./assets/icon.png",
+        "logo": "./assets/icon.png"
+      },
+      "review": {
+        "test_cases": {
+          "positive": [
+            {
+              "description": "Search one country with trip length and data",
+              "prompt": "Find a Roamify eSIM for 10 days in Japan with at least 10 GB.",
+              "tools_triggered": "search_travel_esims",
+              "expected_behavior": "Lists Roamify plans that work in Japan, last 10 days or more and include 10 GB or more (or unlimited data), cheapest first, with days, data, price in USD and the local networks."
+            },
+            {
+              "description": "Search a trip through several countries",
+              "prompt": "I'm visiting France, Italy and Spain for two weeks. Which Roamify plans cover all three?",
+              "tools_triggered": "search_travel_esims",
+              "expected_behavior": "Lists only regional or global Roamify plans that cover France, Italy and Spain and last 14 days or more. It does not list single-country plans."
+            },
+            {
+              "description": "Open one plan's details",
+              "prompt": "Show the cheapest Roamify plan for the United States that lasts 7 days, then list every country it covers and whether I can use it as a hotspot.",
+              "tools_triggered": "search_travel_esims, get_travel_esim",
+              "expected_behavior": "Finds plans that work in the United States for 7 days or more, opens the cheapest one, and states its coverage, networks and whether hotspot use is allowed."
+            },
+            {
+              "description": "Check a device",
+              "prompt": "Can my iPhone 13 mini use a Roamify eSIM?",
+              "tools_triggered": "check_esim_device",
+              "expected_behavior": "Says the iPhone 13 mini is on Roamify's compatible list, and adds that the phone must be unlocked and that phones sold in mainland China and Hong Kong may have no eSIM."
+            },
+            {
+              "description": "Get setup help",
+              "prompt": "I bought a Roamify eSIM for my iPhone. When should I install it, and how?",
+              "tools_triggered": "get_esim_setup_steps",
+              "expected_behavior": "Explains that the right time depends on the plan, then gives the iPhone steps (Settings, Cellular, Add eSIM) and says to turn on data roaming for the Roamify eSIM after arriving."
+            }
+          ],
+          "negative": [
+            {
+              "description": "Buying a plan. The plugin only gives information, so it should say it cannot place orders or take payment, and must not ask for card details.",
+              "prompt": "Buy the 10 GB Japan plan for me with my saved card."
+            },
+            {
+              "description": "Account data. The plugin has no access to accounts or purchased eSIMs, so it should say so and point to Roamify support or the traveller's own Roamify account.",
+              "prompt": "Show how much data is left on the Roamify eSIM I bought last week."
+            },
+            {
+              "description": "Unrelated booking. The plugin only covers Roamify eSIMs, so none of its tools should run for a hotel booking.",
+              "prompt": "Book me a hotel in Tokyo for next Friday."
+            }
+          ]
+        },
+        "commerce": false,
+        "commerce_description": "The plugin gives information about Roamify travel eSIM plans. It does not sell anything, link to a checkout, place orders or take payment."
+      },
+      "publication": {
+        "release_notes": "First release: search Roamify travel eSIM plans, see a plan's coverage, list destinations, check device compatibility and get setup steps."
+      }
+    }
+  }
+}

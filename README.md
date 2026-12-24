@@ -26,6 +26,8 @@ A [Model Context Protocol](https://modelcontextprotocol.io) server for the [Roam
 
 It runs on Vercel at **https://mcp.roamify.io**. The server address is **`https://mcp.roamify.io/mcp`**. It uses the Streamable HTTP transport and keeps no session state.
 
+Looking for travel eSIMs, not the partner API? See [Roamify for AI assistants](docs/traveller-app.md), a public, read-only server that needs no account.
+
 ## Connect
 
 | Client | What to do |
@@ -203,6 +205,15 @@ In the tables below, "charges your balance" means `roamify:order`, "cannot be un
 | --- | --- | --- |
 | `get_affiliate_packages` | `GET /api/esim/{partnerSlug}/packages` |  |
 
+## Traveller app
+
+The same deployment serves a second, public MCP server for the app stores at `https://mcp.roamify.io/travel/v1`. It has five read-only tools, needs no sign-in, and shows retail prices from `GET /api/esim/generic/packages`. It shares no tools, tokens or partner prices with the partner server.
+
+| Read | For |
+| --- | --- |
+| [docs/traveller-app.md](docs/traveller-app.md) | What it does, for travellers and store reviewers |
+| [marketplace/README.md](marketplace/README.md) | Listing text and steps for Claude, ChatGPT, Gemini and Muse |
+
 ## Development
 
 Requires Node.js 22 or later.
@@ -248,6 +259,8 @@ Without Redis, header tokens still work and sign-in answers `503` until the stor
 | --- | --- | --- |
 | `DEFAULT_ENVIRONMENT` | `production` | API a header-token caller gets on `/mcp` when it doesn't choose |
 | `REDIS_KEY_PREFIX` | `roamify-mcp:` | Prefix for every key, so the server can share a Redis database |
+| `OPENAI_APPS_CHALLENGE` | none | Domain check token from the OpenAI plugin portal |
+| `GOOGLE_CONNECTED_APPS_TOKENS` | none | Domain check token from Google Connected Console, comma-separated when there are several |
 
 The server holds no Roamify credentials of its own.
 
@@ -269,4 +282,6 @@ The server holds no Roamify credentials of its own.
 | `src/extra-tools.ts` | `check_usage`, `diagnose_esim`, `search_docs` |
 | `src/roamify.ts` | Builds and sends the Roamify API request |
 | `src/environments.ts` | Production and Development API URLs |
+| `src/travel/` | Traveller app: store addresses, retail catalogue, device list, tools |
+| `marketplace/` | Store listings and the ChatGPT plugin package |
 | `test/` | Vitest tests |
