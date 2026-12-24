@@ -513,6 +513,18 @@ describe("OAuth", () => {
     expect(upstream[0].headers.get("authorization")).toBe(`Bearer ${GOOD_TOKEN}`);
   });
 
+  it("explains the shortened key that the Partner Portal shows, without asking the API", async () => {
+    for (const token of ["roamify_...1a2b", "roamify_\u20261a2b"]) {
+      const { challenge } = await pkce();
+      const { handle, cookie } = await openConsent(await register(), challenge);
+      upstream = [];
+      const res = await submit(handle, cookie, { token, environment: "development" });
+      expect(res.status).toBe(400);
+      expect(await res.text()).toContain("shortened key");
+      expect(upstream).toHaveLength(0);
+    }
+  });
+
   it("shows an error and keeps the form when the token is wrong", async () => {
     const clientId = await register();
     const { challenge } = await pkce();
