@@ -89,6 +89,8 @@ Domain check: put the token from the console in `GOOGLE_CONNECTED_APPS_TOKENS` i
 | API or MCP docs | The documentation link above |
 | Example prompts | Same as Claude's use cases |
 
+Domain check: the form gives a file to publish on this host. It is built into `src/index.ts` and served at `https://mcp.roamify.io/.well-known/muse-challenge/<token>`. Select **Verify file** once it is live. If the form issues a new token, change it there.
+
 **Tool classes.** All seven tools are Read: `search_travel_esims`, `get_travel_esim`, `list_esim_destinations`, `check_esim_device`, `get_esim_setup_steps`, `check_esim_usage`, `find_esim_top_ups`. None writes, sends or pays.
 
 **How it improves on browsing.** One request filters the live catalogue by trip length, data, hotspot and price, and for several countries returns only plans that work in every one.

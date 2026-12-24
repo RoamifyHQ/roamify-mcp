@@ -93,11 +93,17 @@ function handleTravel(request: Request, env: Env, channel: Channel): Promise<Res
 /** From the OpenAI plugin portal, for the Roamify plugin. Not a secret: anyone can read it at the address below. */
 const OPENAI_APPS_CHALLENGE = "FluVL1UkdDhi0l7kQyUIu2rHAAxq9mpjpK5L9J3i2c8";
 
-/** The files OpenAI and Google read to check that Roamify owns this domain. The tokens come from their consoles. */
+/** From the Muse connector form, for this host. Not a secret: the address of the file holds it too. */
+const MUSE_CHALLENGE = "1f9d2114f582cb325b2059a3ffaef463f2da4ce8c83faa0af726730cbf0be222";
+
+/** The files OpenAI, Google and Muse read to check that Roamify owns this domain. The tokens come from their consoles. */
 function domainVerification(pathname: string, env: Env): Response | undefined {
   if (pathname === "/.well-known/openai-apps-challenge") {
     const token = env.OPENAI_APPS_CHALLENGE?.trim() || OPENAI_APPS_CHALLENGE;
     return new Response(token, { headers: { "content-type": "text/plain; charset=utf-8" } });
+  }
+  if (pathname === `/.well-known/muse-challenge/${MUSE_CHALLENGE}`) {
+    return new Response(`muse-challenge=${MUSE_CHALLENGE}`, { headers: { "content-type": "text/plain; charset=utf-8" } });
   }
   if (pathname === "/.well-known/google-connected-apps" && env.GOOGLE_CONNECTED_APPS_TOKENS) {
     return json({ verification_tokens: env.GOOGLE_CONNECTED_APPS_TOKENS.split(",").map((t) => t.trim()).filter(Boolean) });

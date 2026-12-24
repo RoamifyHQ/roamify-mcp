@@ -187,6 +187,13 @@ describe("traveller app: connection", () => {
     // The portal's token is built in; the variable replaces it.
     expect(await (await get("/.well-known/openai-apps-challenge", {})).text()).toMatch(/^[\w-]{43}$/);
     expect((await get("/.well-known/google-connected-apps", {})).status).toBe(404);
+    // Muse reads one file: its name is the token, and it holds nothing else.
+    const token = "1f9d2114f582cb325b2059a3ffaef463f2da4ce8c83faa0af726730cbf0be222";
+    const muse = await get(`/.well-known/muse-challenge/${token}`, {});
+    expect(muse.status).toBe(200);
+    expect(await muse.text()).toBe(`muse-challenge=${token}`);
+    expect(muse.headers.get("content-type")).toContain("text/plain");
+    expect((await get("/.well-known/muse-challenge/other", {})).status).toBe(404);
   });
 });
 
