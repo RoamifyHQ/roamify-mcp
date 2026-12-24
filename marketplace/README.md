@@ -69,7 +69,7 @@ The directory shows the verified business as the developer, whatever `developerN
 1. Complete business verification in [organization settings](https://platform.openai.com/settings/organization/general).
 2. Run `npm run pack:chatgpt` and upload `marketplace/roamify-chatgpt.zip`. It fills in the listing, five positive and three negative test cases, and the release notes.
 3. Under MCP, connect the server and select **Verify Domain**. The token is built into `src/index.ts` and served at `https://mcp.roamify.io/.well-known/openai-apps-challenge`. If the portal issues a new one, change it there.
-4. Add a video of the test cases under Review information. [demo/roamify-chatgpt-demo.mp4](demo/roamify-chatgpt-demo.mp4) is a terminal recording of version 1.1.0, before the plan cards. Record the cards in ChatGPT's developer mode for version 1.2.0.
+4. Add a video of the test cases under Review information. [demo/roamify-chatgpt-demo.mp4](demo/roamify-chatgpt-demo.mp4) shows version 1.2.0 against the live server, with the plan cards. Record it again when the test cases change, and keep the file name so the link in the portal stays valid.
 5. Submit, then publish after approval. To replace a version that is still in review, cancel the review first.
 
 ## ChatGPT: Roamify Partner
@@ -80,7 +80,8 @@ A second plugin, for partners. It uses the partner server at `/mcp`, with sign-i
 2. Run `npm run pack:chatgpt-partner` and upload `marketplace/roamify-partner-chatgpt.zip` as a new plugin.
 3. Under MCP, select **Connect**, then **Verify Domain**. The token is built into `src/index.ts`. If the portal issues a new one, change it there.
 4. In Review details, give OpenAI a test account: the API token of a partner account made for review, on the Development environment, with sample orders and some balance. The reviewer pastes it on the sign-in page and selects Development. Never put it in this repository or in the package.
-5. Add a video of the test cases, submit, then publish after approval.
+5. Add a video of the test cases under Review information. [demo/roamify-partner-chatgpt-demo.mp4](demo/roamify-partner-chatgpt-demo.mp4) shows version 1.0.0: the sign-in page and every test case, on the same server code with a sample partner account.
+6. Submit, then publish after approval.
 
 ## Gemini
 
