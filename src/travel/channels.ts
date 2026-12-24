@@ -1,7 +1,7 @@
 /**
  * The traveller app is one server with one address per app store, so each store's rules and traffic stay
- * separate. The paths are versioned because the stores keep a snapshot of the tools: a change that would
- * break the snapshot goes on /travel/v2.
+ * separate. The paths are versioned because the stores keep a snapshot of the tools. Adding
+ * a tool is fine; a change that would break the snapshot needs a new version.
  */
 export const TRAVEL_PATH = "/travel/v1";
 
@@ -13,14 +13,20 @@ export interface Channel {
    * guidelines (5.1) allow commerce for physical goods only and no links to a checkout or purchase page.
    */
   purchaseLinks: boolean;
+  /**
+   * Whether the address has the tools for an eSIM someone already owns: data left and top-ups. Off for Claude
+   * while its listing is in review, because the listing names the five tools it was submitted with. Turn it on
+   * together with an edit to the listing (marketplace/README.md).
+   */
+  ownedEsimTools: boolean;
 }
 
 const CHANNELS: Record<string, Channel> = {
-  "": { id: "mcp", purchaseLinks: true },
-  claude: { id: "claude", purchaseLinks: true },
-  gemini: { id: "gemini", purchaseLinks: true },
-  muse: { id: "muse", purchaseLinks: true },
-  chatgpt: { id: "chatgpt", purchaseLinks: false },
+  "": { id: "mcp", purchaseLinks: true, ownedEsimTools: true },
+  claude: { id: "claude", purchaseLinks: true, ownedEsimTools: false },
+  gemini: { id: "gemini", purchaseLinks: true, ownedEsimTools: true },
+  muse: { id: "muse", purchaseLinks: true, ownedEsimTools: true },
+  chatgpt: { id: "chatgpt", purchaseLinks: false, ownedEsimTools: true },
 };
 
 export const CHANNEL_PATHS = Object.fromEntries(

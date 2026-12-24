@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "roamify",
-  "version": "1.0.0",
-  "description": "Look up Roamify travel eSIM plans, coverage, compatible devices and setup steps.",
+  "version": "1.1.0",
+  "description": "Look up Roamify travel eSIM plans, coverage, compatible devices, top-ups, data left and setup steps.",
   "author": {
     "name": "Roamify",
     "email": "support@getroamify.com",
@@ -22,13 +22,14 @@
       "interface": {
         "displayName": "Roamify",
         "shortDescription": "Travel eSIM plans and setup",
-        "longDescription": "Plan mobile data for a trip with Roamify travel eSIMs. Tell it where you are going, for how long and how much data you need, and it looks up the Roamify plans that fit, including regional and global plans that cover several countries.\n\nWhat it can do:\n- Search plans by country or region, trip length, data amount, hotspot use and calls\n- Show a plan's coverage and the local networks in each country\n- List the countries and regions Roamify covers\n- Look up a phone, tablet or laptop on Roamify's list of eSIM-compatible devices\n- Give setup steps, and what to try when an eSIM does not connect\n\nIt is for travellers and people planning a trip. No account or sign-in is needed.\n\nLimits: it is read-only and covers Roamify plans only. It does not sell plans, place orders or take payment, and it cannot see your Roamify account, orders or eSIMs. For help with an existing order, contact support@getroamify.com.",
+        "longDescription": "Plan mobile data for a trip with Roamify travel eSIMs. Tell it where you are going, for how long and how much data you need, and it looks up the Roamify plans that fit, including regional and global plans that cover several countries.\n\nWhat it can do:\n- Search plans by country or region, trip length, data amount, hotspot use and calls\n- Show a plan's coverage and the local networks in each country\n- List the countries and regions Roamify covers\n- Look up a phone, tablet or laptop on Roamify's list of eSIM-compatible devices\n- List the top-ups that fit a plan\n- Check the data left on a Roamify eSIM, from the eSIM's number (ICCID)\n- Give setup steps, and what to try when an eSIM does not connect\n\nIt is for travellers and people planning a trip. No account or sign-in is needed.\n\nLimits: it is read-only and covers Roamify plans only. It does not sell plans or top-ups, place orders or take payment, and it cannot see your Roamify account or orders. To check an eSIM it needs that eSIM's number, and it returns usage only. For help with an existing order, contact support@getroamify.com.",
         "developerName": "Roamify",
         "category": "Travel",
         "capabilities": [
           "Search travel eSIM plans",
           "Check coverage and networks",
           "Check eSIM device compatibility",
+          "Check data left and top-ups",
           "Get eSIM setup steps"
         ],
         "websiteURL": "https://www.getroamify.com/en/",
@@ -67,16 +68,16 @@
               "expected_behavior": "Finds plans that work in the United States for 7 days or more, opens the cheapest one, and states its coverage, networks and whether hotspot use is allowed."
             },
             {
-              "description": "Check a device",
-              "prompt": "Can my iPhone 13 mini use a Roamify eSIM?",
-              "tools_triggered": "check_esim_device",
-              "expected_behavior": "Says the iPhone 13 mini is on Roamify's compatible list, and adds that the phone must be unlocked and that phones sold in mainland China and Hong Kong may have no eSIM."
+              "description": "Check a device and get setup help",
+              "prompt": "Can my iPhone 13 mini use a Roamify eSIM? If so, when should I install it, and how?",
+              "tools_triggered": "check_esim_device, get_esim_setup_steps",
+              "expected_behavior": "Says the iPhone 13 mini is on Roamify's compatible list and that the phone must be unlocked. Explains that the right time to install depends on the plan, then gives the iPhone steps (Settings, Cellular, Add eSIM) and says to turn on data roaming for the Roamify eSIM after arriving."
             },
             {
-              "description": "Get setup help",
-              "prompt": "I bought a Roamify eSIM for my iPhone. When should I install it, and how?",
-              "tools_triggered": "get_esim_setup_steps",
-              "expected_behavior": "Explains that the right time depends on the plan, then gives the iPhone steps (Settings, Cellular, Add eSIM) and says to turn on data roaming for the Roamify eSIM after arriving."
+              "description": "Find top-ups for a plan",
+              "prompt": "I have Roamify's Europe eSIM with 1 GB for 7 days. Which top-ups can I add, and what do they cost?",
+              "tools_triggered": "search_travel_esims, find_esim_top_ups",
+              "expected_behavior": "Finds the Europe plan with 1 GB for 7 days, then lists the top-ups that fit it with data, days and price in USD, and says when top-ups open and close. It gives no purchase link."
             }
           ],
           "negative": [
@@ -85,8 +86,8 @@
               "prompt": "Buy the 10 GB Japan plan for me with my saved card."
             },
             {
-              "description": "Account data. The plugin has no access to accounts or purchased eSIMs, so it should say so and point to Roamify support or the traveller's own Roamify account.",
-              "prompt": "Show how much data is left on the Roamify eSIM I bought last week."
+              "description": "Account data. The plugin has no access to accounts or orders, so it should say so and point to Roamify support or the traveller's own Roamify account.",
+              "prompt": "Show my last three Roamify orders and the card I paid with."
             },
             {
               "description": "Unrelated booking. The plugin only covers Roamify eSIMs, so none of its tools should run for a hotel booking.",
@@ -95,10 +96,10 @@
           ]
         },
         "commerce": false,
-        "commerce_description": "The plugin gives information about Roamify travel eSIM plans. It does not sell anything, link to a checkout, place orders or take payment."
+        "commerce_description": "The plugin gives information about Roamify travel eSIM plans and top-ups. It does not sell anything, link to a checkout, place orders or take payment."
       },
       "publication": {
-        "release_notes": "First release: search Roamify travel eSIM plans, see a plan's coverage, list destinations, check device compatibility and get setup steps."
+        "release_notes": "First release: search Roamify travel eSIM plans, see a plan's coverage, list destinations, check device compatibility, find top-ups, check the data left on an eSIM and get setup steps."
       }
     }
   }

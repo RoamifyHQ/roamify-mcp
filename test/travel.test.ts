@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "../src/index";
+import { memoryRedis } from "../src/memory-redis";
+import { redisKv } from "../src/redis-kv";
 import { clearCatalogueCache, fold } from "../src/travel/catalogue";
 import { channelFor, CHANNEL_PATHS } from "../src/travel/channels";
 import { clearDeviceCache, parseDevices } from "../src/travel/devices";
+import { allTools } from "../src/server";
 import { travelTools } from "../src/travel/tools";
 
 const ORIGIN = "https://mcp.roamify.io";
@@ -41,7 +44,7 @@ function pkg(id: string, validity: number, price: number, gb: number | null, sig
 
 const CATALOGUE = [
   {
-    countryName: "Japan", countryCode: "JP", region: "local", countrySlug: "japan",
+    id: "japan-esims", countryName: "Japan", countryCode: "JP", region: "local", countrySlug: "japan",
     packages: [
       pkg("esim-japan-7days-1gb-all", 7, 3, 1, [JP]),
       pkg("esim-japan-15days-10gb-all", 15, 12, 10, [JP]),
@@ -53,7 +56,7 @@ const CATALOGUE = [
   },
   { countryName: "South Korea", countryCode: "KR", region: "local", countrySlug: "south-korea", packages: [pkg("esim-south-korea-7days-1gb-all", 7, 2, 1, [KR])] },
   { countryName: "Asia", countryCode: "ASA", region: "regional", countrySlug: "asia", packages: [pkg("esim-asia-30days-5gb-all", 30, 15, 5, [JP, KR])] },
-  { countryName: "Europe", countryCode: "EU", region: "regional", countrySlug: "europe", packages: [pkg("esim-europe-30days-5gb-all", 30, 10, 5, [FR])] },
+  { id: "europe-esims", countryName: "Europe", countryCode: "EU", region: "regional", countrySlug: "europe", packages: [pkg("esim-europe-30days-5gb-all", 30, 10, 5, [FR], { withTopUp: true })] },
   { countryName: "Europe Lite", countryCode: "EUL", region: "regional", countrySlug: "europe-lite", packages: [pkg("esim-europe-lite-7days-1gb-all", 7, 2.5, 1, [FR])] },
   { countryName: "Global", countryCode: "GLO", region: "global", countrySlug: "global", packages: [pkg("esim-global-30days-1gb-all", 30, 9, 1, [JP, KR, FR])] },
 ];
@@ -75,17 +78,39 @@ const DEVICES = `# eSIM compatible devices
 - Honor 90 (dual SIM) (smartphone)
 `;
 
+const ICCID = "8944500102198765432";
+const TOP_UPS = [
+  { id: "a", name: "10 GB - 30 Days", day: 30, price: 5.97, isActivated: true, isUnlimited: false, dataAmount: 10240, provider: "hidden", apnPassword: "hidden" },
+  { id: "b", name: "1 GB - 7 Days", day: 7, price: 0.97, isActivated: true, isUnlimited: false, dataAmount: 1024 },
+  { id: "c", name: "Unlimited Data - 1 Days", day: 1, price: 2.47, isActivated: true, isUnlimited: true, dataAmount: 9007199254740991 },
+  { id: "d", name: "Off", day: 1, price: 1, isActivated: false, isUnlimited: false, dataAmount: 1024 },
+];
+
 let requests: Request[] = [];
 let apiStatus = 200;
+/** What the website answers for the eSIM's usage; undefined is its error for an unknown number. */
+let usage: object | undefined;
+let topUps: object | undefined;
 beforeEach(() => {
   requests = [];
   apiStatus = 200;
+  usage = undefined;
+  topUps = { id: "europe-esims-top-up", options: TOP_UPS };
   clearCatalogueCache();
   clearDeviceCache();
   vi.stubGlobal("fetch", async (input: Request) => {
     requests.push(input);
     const url = new URL(input.url);
     if (url.pathname === "/compatible-devices.md") return new Response(DEVICES);
+    if (url.origin === "https://www.getroamify.com" && url.pathname.startsWith("/api/")) {
+      const known =
+        url.pathname === "/api/bundles/usage/" && url.searchParams.get("iccid") === ICCID
+          ? usage
+          : url.pathname === "/api/products/esims/topups/" && url.searchParams.get("productId") === "europe-esims" && url.searchParams.get("optionId") === "esim-europe-30days-5gb-all"
+            ? topUps
+            : undefined;
+      return known ? Response.json(known) : new Response("Internal Server Error", { status: 500 });
+    }
     if (url.host !== "api.getroamify.com" || url.pathname !== "/api/esim/generic/packages") return new Response(null, { status: 404 });
     if (apiStatus !== 200) return Response.json({ message: "secret upstream detail" }, { status: apiStatus });
     const q = url.searchParams;
@@ -129,11 +154,12 @@ describe("traveller app: connection", () => {
     expect(requests.every((r) => !r.headers.has("authorization"))).toBe(true);
   });
 
-  it("lists the same five read-only tools on every store's address", async () => {
-    for (const path of Object.values(CHANNEL_PATHS)) {
+  it("lists the same read-only tools on every store's address, except Claude's while it is in review", async () => {
+    const submitted = ["search_travel_esims", "get_travel_esim", "list_esim_destinations", "check_esim_device", "get_esim_setup_steps"];
+    for (const [id, path] of Object.entries(CHANNEL_PATHS)) {
       const res = await post(path, { jsonrpc: "2.0", id: 1, method: "tools/list" });
       const { tools } = ((await res.json()) as any).result;
-      expect(tools.map((t: any) => t.name)).toEqual(travelTools.map((t) => t.name));
+      expect(tools.map((t: any) => t.name)).toEqual(id === "claude" ? submitted : travelTools.map((t) => t.name));
       for (const t of tools) {
         expect(t.annotations).toMatchObject({ title: t.title, readOnlyHint: true, destructiveHint: false, openWorldHint: false });
         expect(t.name.length).toBeLessThanOrEqual(64);
@@ -292,5 +318,128 @@ describe("traveller app: other tools", () => {
     expect(JSON.stringify(travelTools.map(({ run: _, ...t }) => t))).not.toMatch(/[\u2013\u2014]/);
     expect((await call("get_esim_setup_steps", {})).raw).not.toMatch(/[\u2013\u2014]/);
     expect(fold("Türkiye")).toBe("turkiye");
+  });
+});
+
+describe("traveller app: an eSIM someone already has", () => {
+  const gb = (n: number) => n * 1024;
+  const later = () => Math.floor(Date.now() / 1000) + 5 * 86_400;
+
+  it("gives the data left from the eSIM's number alone, without sign-in", async () => {
+    usage = { start: 1, end: later(), status: "ACTIVATED", allowedData: gb(10), remainingData: 4710, allowedSms: 0, allowedVoice: 0 };
+    const { data, raw } = await call("check_esim_usage", { iccid: "8944 5001 0219 8765 432" });
+    expect(data).toMatchObject({ esim: "Ending in 5432", state: "active", data_left: "4.6 GB", data_in_plan: "10 GB" });
+    expect(data.ends).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d UTC$/);
+    expect(data).not.toHaveProperty("calls_left");
+    expect(raw).not.toContain(ICCID);
+    expect(requests.every((r) => !r.headers.has("authorization"))).toBe(true);
+  });
+
+  it("returns figures only, whatever else the website sends", async () => {
+    usage = { end: later(), status: "INSTALLED", allowedData: gb(1), remainingData: 100, userId: "u-secret", lpaCode: "LPA:secret", orderId: "o-secret", pin: "0000-secret" };
+    const { raw } = await call("check_esim_usage", { iccid: ICCID });
+    expect(raw).not.toMatch(/secret/);
+  });
+
+  it("says what to do when data has run out, the eSIM ended, was deleted or is not installed", async () => {
+    usage = { end: later(), status: "ACTIVATED", allowedData: gb(1), remainingData: 0 };
+    let { data } = await call("check_esim_usage", { iccid: ICCID });
+    expect(data.data_left).toBe("0 MB");
+    expect(data.next_steps[0]).toContain("used all its data");
+
+    usage = { end: 1_700_000_000, status: "ACTIVATED", allowedData: gb(1), remainingData: 500 };
+    ({ data } = await call("check_esim_usage", { iccid: ICCID }));
+    expect(data.state).toBe("ended");
+    expect(data).not.toHaveProperty("data_left");
+
+    usage = { end: later(), status: "DELETED", allowedData: gb(1), remainingData: 500 };
+    ({ data } = await call("check_esim_usage", { iccid: ICCID }));
+    expect(data.next_steps[0]).toContain("cannot be installed again");
+
+    usage = { end: -1, status: "NEW", allowedData: gb(1), remainingData: gb(1) };
+    ({ data } = await call("check_esim_usage", { iccid: ICCID }));
+    expect(data.state).toBe("not installed");
+    expect(data).not.toHaveProperty("ends");
+    expect(data.next_steps[0]).toContain("get_esim_setup_steps");
+  });
+
+  it("handles unlimited data, calls and texts, and an eSIM without figures yet", async () => {
+    const all = Number.MAX_SAFE_INTEGER;
+    usage = { end: later(), status: "ACTIVATED", allowedData: all, remainingData: all, allowedVoice: 30, remainingVoice: 12, allowedSms: all, remainingSms: all };
+    let { data } = await call("check_esim_usage", { iccid: ICCID });
+    expect(data).toMatchObject({ data_left: "Unlimited", calls_left: "12 of 30 minutes", texts_left: "Unlimited texts" });
+    expect(data).not.toHaveProperty("data_in_plan");
+
+    usage = { message: "ESIM not ready", code: "x" };
+    ({ data } = await call("check_esim_usage", { iccid: ICCID }));
+    expect(data.data_left).toBe("Not known yet");
+  });
+
+  it("refuses something that is not an eSIM number before asking anyone, and explains an unknown one", async () => {
+    for (const iccid of ["12345678901234567890", "89445001021987", "my japan esim please", "8944500102198765432&userId=x"]) {
+      const { isError, raw } = await call("check_esim_usage", { iccid });
+      expect(isError).toBe(true);
+      expect(raw).toContain("not an eSIM number");
+    }
+    expect(requests).toHaveLength(0);
+    const { isError, raw } = await call("check_esim_usage", { iccid: "8944500102190000000" });
+    expect(isError).toBe(true);
+    expect(raw).toContain("no answer for that eSIM number");
+    expect(raw).not.toMatch(/500|Internal/);
+  });
+
+  it("lists the top-ups for a plan, cheapest first, and links to the dashboard except in ChatGPT", async () => {
+    const plan_id = "esim-europe-30days-5gb-all";
+    const { data, raw } = await call("find_esim_top_ups", { plan_id });
+    expect(data).toMatchObject({ plan: "Europe eSIM, 5 GB, 30 days", can_top_up: true });
+    expect(data.top_ups).toEqual([
+      { data: "1 GB", days: 7, price_usd: 0.97 },
+      { data: "Unlimited", days: 1, price_usd: 2.47 },
+      { data: "10 GB", days: 30, price_usd: 5.97 },
+    ]);
+    expect(data.manage).toContain("getroamify.com/en/dashboard/esims/");
+    expect(raw).not.toContain("hidden");
+
+    const chatgpt = await call("find_esim_top_ups", { plan_id }, "/travel/v1/chatgpt");
+    expect(chatgpt.raw).not.toContain("http");
+    expect(chatgpt.data.top_ups).toHaveLength(3);
+  });
+
+  it("says so when a plan takes no top-ups, and does not call a failure 'none'", async () => {
+    const { data } = await call("find_esim_top_ups", { plan_id: "esim-japan-7days-1gb-all" });
+    expect(data).toMatchObject({ can_top_up: false, top_ups: [] });
+    topUps = undefined;
+    const failed = await call("find_esim_top_ups", { plan_id: "esim-europe-30days-5gb-all" });
+    expect(failed.isError).toBe(true);
+    expect(failed.raw).toContain("did not answer");
+  });
+});
+
+describe("traveller app and partner server stay apart", () => {
+  const rpc = (method: string, params: object = {}) => ({ jsonrpc: "2.0", id: 1, method, params });
+
+  it("shares no tool name", () => {
+    const partner = new Set(allTools.map((t) => t.name));
+    expect(travelTools.filter((t) => partner.has(t.name))).toEqual([]);
+  });
+
+  it("does not run a partner tool on /travel, even with a partner token, and never passes the token on", async () => {
+    const res = await worker.fetch(
+      new Request(`${ORIGIN}/travel/v1`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: "Bearer rmf_live_partner_token" },
+        body: JSON.stringify(rpc("tools/call", { name: "get_balance", arguments: {} })),
+      }),
+      {} as never,
+      ctx,
+    );
+    expect(((await res.json()) as any).result).toMatchObject({ isError: true, content: [{ text: "Unknown tool: get_balance" }] });
+    expect(requests).toHaveLength(0);
+  });
+
+  it("still asks for a partner sign-in on /mcp", async () => {
+    const res = await post("/mcp", rpc("tools/call", { name: "search_travel_esims", arguments: { countries: ["Japan"] } }), { OAUTH_KV: redisKv(memoryRedis()) });
+    expect(res.status).toBe(401);
+    expect(res.headers.get("www-authenticate")).toContain("/.well-known/oauth-protected-resource/mcp");
   });
 });

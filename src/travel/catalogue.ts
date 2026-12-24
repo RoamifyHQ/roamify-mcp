@@ -7,7 +7,7 @@ import { ToolInputError } from "../roamify";
 const CACHE_MS = 10 * 60 * 1000;
 const CACHE_ENTRIES = 40;
 const TIMEOUT_MS = 12_000;
-const SITE = "https://www.getroamify.com";
+export const SITE = "https://www.getroamify.com";
 
 export interface Coverage {
   code: string;
@@ -32,6 +32,8 @@ export interface Plan {
 }
 export type DestinationType = "country" | "regional" | "global";
 export interface Destination {
+  /** The product's id, which the website's top-up list asks for. */
+  id: string;
   name: string;
   code: string;
   slug: string;
@@ -66,6 +68,7 @@ interface RawPackage {
   signals?: { code?: string; name?: string; networks?: string[]; carriers?: string[] }[];
 }
 interface RawDestination {
+  id?: string;
   countryName?: string;
   countryCode?: string;
   countrySlug?: string;
@@ -112,6 +115,7 @@ function toDestination(raw: RawDestination): Destination | undefined {
     plans.push(plan);
   }
   return {
+    id: raw.id ?? "",
     name: raw.countryName,
     code: raw.countryCode,
     slug: raw.countrySlug.toLowerCase(),
