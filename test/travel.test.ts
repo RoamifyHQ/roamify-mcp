@@ -190,7 +190,9 @@ describe("traveller app: connection", () => {
     // OpenAI checks one plugin per hostname, so the partner plugin's token is only on its own hostname.
     const partner = (env: object) => worker.fetch(new Request(`https://${PARTNER_PLUGIN_HOST}/.well-known/openai-apps-challenge`), env as never, ctx);
     expect(await (await partner({ OPENAI_PARTNER_APPS_CHALLENGE: "partner1", OPENAI_APPS_CHALLENGE: "abc123" })).text()).toBe("partner1");
-    expect((await partner({ OPENAI_APPS_CHALLENGE: "abc123", OAUTH_KV: redisKv(memoryRedis(), "t:") })).status).toBe(404);
+    const [own, other] = [await (await partner({})).text(), await (await get("/.well-known/openai-apps-challenge", {})).text()];
+    expect(own).toMatch(/^[\w-]{43}$/);
+    expect(own).not.toBe(other);
     expect((await get("/.well-known/google-connected-apps", {})).status).toBe(404);
     // Muse reads one file: its name is the token, and it holds nothing else.
     const token = "1f9d2114f582cb325b2059a3ffaef463f2da4ce8c83faa0af726730cbf0be222";
