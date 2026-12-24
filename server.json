@@ -1,0 +1,18 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.RoamifyHQ/roamify-mcp",
+  "title": "Roamify MCP",
+  "description": "Remote MCP server for the Roamify partner API: browse eSIM plans, order, top up, and manage eSIMs.",
+  "version": "0.1.0",
+  "websiteUrl": "https://docs.getroamify.com/mcp/",
+  "repository": {
+    "url": "https://github.com/RoamifyHQ/roamify-mcp",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://mcp.roamify.io/mcp"
+    }
+  ]
+}
