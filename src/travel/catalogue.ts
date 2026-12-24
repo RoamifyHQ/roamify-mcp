@@ -176,8 +176,17 @@ export const plansCovering = (code: string, options: CatalogueOptions) => read({
 export const plansOf = (destinationCode: string, options: CatalogueOptions) =>
   read({ countryCode: destinationCode }, options);
 
+/**
+ * Looks a plan up by id, together with its destination's code. With the id alone the API works the country
+ * out from the id, and misses every destination with more than one word, such as united-states.
+ */
 export async function findPlan(planId: string, options: CatalogueOptions) {
-  for (const destination of await read({ packageId: planId }, options)) {
+  const id = planId.toLowerCase();
+  const [home] = (await listDestinations(options))
+    .filter((d) => id.startsWith(`esim-${d.slug}-`))
+    .sort((a, b) => b.slug.length - a.slug.length);
+  const params = { packageId: planId, ...(home ? { countryCode: home.code } : {}) };
+  for (const destination of await read(params, options)) {
     const plan = destination.plans.find((p) => p.id === planId);
     if (plan) return { destination, plan };
   }

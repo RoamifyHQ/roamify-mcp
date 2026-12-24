@@ -89,7 +89,10 @@ beforeEach(() => {
     if (url.host !== "api.getroamify.com" || url.pathname !== "/api/esim/generic/packages") return new Response(null, { status: 404 });
     if (apiStatus !== 200) return Response.json({ message: "secret upstream detail" }, { status: apiStatus });
     const q = url.searchParams;
+    // Like the real API: an id on its own finds nothing when the destination's name has more than one word.
+    const idOnly = q.get("packageId") !== "none" && q.get("packageId") && !q.get("countryCode");
     const packages = CATALOGUE.filter((d) => {
+      if (idOnly && d.countrySlug.includes("-")) return false;
       if (q.get("countryCode")) return d.countryCode === q.get("countryCode");
       if (q.get("code")) return (d.packages[0].signals as { code: string }[]).some((s) => s.code === q.get("code"));
       return true;
@@ -251,6 +254,9 @@ describe("traveller app: other tools", () => {
   it("describes one plan with its full coverage", async () => {
     const { data } = await call("get_travel_esim", { plan_id: "esim-asia-30days-5gb-all" });
     expect(data.coverage).toEqual(["Japan: KDDI 4G/5G", "South Korea: SKT 5G"]);
+    for (const id of ["esim-south-korea-7days-1gb-all", "esim-europe-lite-7days-1gb-all"]) {
+      expect((await call("get_travel_esim", { plan_id: id })).data.plan_id).toBe(id);
+    }
     expect((await call("get_travel_esim", { plan_id: "esim-none" })).raw).toContain("No plan on sale");
     expect((await call("get_travel_esim", { plan_id: "../../x" })).isError).toBe(true);
   });
