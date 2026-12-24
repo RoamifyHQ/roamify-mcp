@@ -1,0 +1,91 @@
+# Publishing the traveller app
+
+One read-only MCP server, four store listings. Each store has its own address, so its rules and visits stay separate.
+
+| Store | Submit at | MCP server URL | Purchase links |
+| --- | --- | --- | --- |
+| Claude | [claude.ai/directory/manage](https://claude.ai/directory/manage) | `https://mcp.roamify.io/travel/v1/claude` | Yes |
+| ChatGPT | [platform.openai.com/plugins](https://platform.openai.com/plugins) | `https://mcp.roamify.io/travel/v1/chatgpt` | No |
+| Gemini | [connected.google.com/console](https://connected.google.com/console) | `https://mcp.roamify.io/travel/v1/gemini` | Yes |
+| Muse | [platform.muse.ai](https://platform.muse.ai) | `https://mcp.roamify.io/travel/v1/muse` | Yes |
+
+**Why ChatGPT has no purchase links.** [OpenAI's plugin guidelines](https://developers.openai.com/plugins/plugin-guidelines), section 5.1, allow commerce for physical goods only and rule out links to a checkout or purchase page. An eSIM plan is a digital service. If OpenAI confirms in writing that links are fine, change `purchaseLinks` for `chatgpt` in `src/travel/channels.ts`, update the test and `openai/plugin.json`, and submit again.
+
+**Before changing a tool.** Google and Muse review a snapshot of the tools. Put a change to a tool's name, inputs or meaning on `/travel/v2`.
+
+## Shared details
+
+| Field | Value |
+| --- | --- |
+| Name | Roamify |
+| Publisher | The verified company name in each store's account |
+| Website | https://www.getroamify.com/en/ |
+| Documentation | https://github.com/RoamifyHQ/roamify-mcp/blob/main/docs/traveller-app.md |
+| Support | https://www.getroamify.com/en/contact/ and support@getroamify.com |
+| Privacy policy | https://www.getroamify.com/en/privacy-policy/ |
+| Terms | https://www.getroamify.com/en/terms-and-conditions/ |
+| Icon | `openai/assets/icon.png` (512 x 512 PNG) |
+| Authentication | None. No test account is needed. |
+| Data | Reads only. Roamify's own API and website. No health data, ads or sponsored content. |
+
+## Claude
+
+| Field | Value |
+| --- | --- |
+| Connector type | MCP connector, no authentication |
+| One-liner | Find Roamify travel eSIM plans for any trip, check that your phone supports eSIM, and get setup steps. |
+| Category | Travel |
+| Reads or writes | Reads only |
+| What users need first | Nothing. No Roamify account or plan. |
+| API ownership | Roamify's own API |
+
+Description:
+
+> Plan mobile data for a trip with Roamify travel eSIMs. Say where you are going, for how long and how much data you need, and Claude looks up the Roamify plans that fit, with retail prices, coverage and the local networks. For a trip through several countries it finds the regional and global plans that work in all of them. It can also list the places Roamify covers, look up your phone on Roamify's list of eSIM-compatible devices, and give setup steps and fixes for an eSIM that does not connect.
+>
+> Every tool is read-only. To buy, you open the plan's link and pay on getroamify.com. The connector cannot place orders, take payment, or see your Roamify account, orders or eSIMs.
+
+Use cases:
+
+1. Find a Roamify eSIM for 10 days in Japan with 10 GB.
+2. Which Roamify plans cover France, Italy and Spain for two weeks?
+3. Can my iPhone 13 mini use a Roamify eSIM, and how do I set it up?
+
+Reviewer instructions: connect to the URL with no authentication and run the use cases above. No account, credentials or setup are needed.
+
+## ChatGPT
+
+1. Complete business verification in [organization settings](https://platform.openai.com/settings/organization/general).
+2. Run `npm run pack:chatgpt` and upload `marketplace/roamify-chatgpt.zip`. It fills in the listing, five positive and three negative test cases, and the release notes.
+3. Under MCPs, connect the server. Copy the domain token into the `OPENAI_APPS_CHALLENGE` variable in Vercel, redeploy, and check `https://mcp.roamify.io/.well-known/openai-apps-challenge`.
+4. Record a short video of the test cases in ChatGPT developer mode and add its URL under Review details.
+5. Submit, then publish after approval.
+
+## Gemini
+
+The preview needs an application first: [apply here](https://connected.google.com/console/help/?apply).
+
+| Field | Value |
+| --- | --- |
+| Description | Find Roamify travel eSIM plans for your trip, check that your phone supports eSIM, and get setup steps. |
+| Capabilities | Search travel eSIM plans by country, trip length and data; See plan coverage and local networks; Check eSIM device compatibility; Get eSIM setup steps |
+| Example prompts | @Roamify find an eSIM for 10 days in Japan with 10 GB; @Roamify which plans cover France, Italy and Spain; Can my Pixel 8a use a Roamify eSIM |
+| Authentication | No |
+
+Domain check: put the token from the console in `GOOGLE_CONNECTED_APPS_TOKENS` in Vercel, redeploy, and check `https://mcp.roamify.io/.well-known/google-connected-apps`. The category and connection type cannot be changed later.
+
+## Muse
+
+| Field | Value |
+| --- | --- |
+| Connection type | Existing MCP |
+| Accepts payments | No |
+| Access requirements | None. No account, plan or regional limit. |
+| API or MCP docs | The documentation link above |
+| Example prompts | Same as Claude's use cases |
+
+**Tool classes.** All five tools are Read: `search_travel_esims`, `get_travel_esim`, `list_esim_destinations`, `check_esim_device`, `get_esim_setup_steps`. None writes, sends or pays.
+
+**How it improves on browsing.** One request filters the live catalogue by trip length, data, hotspot and price, and for several countries returns only plans that work in every one.
+
+**Data processing.** Receives tool inputs only (countries, trip length, data amount, device model). No personal data is asked for. Requests are not stored by the app. Errors are logged without the traveller's inputs.

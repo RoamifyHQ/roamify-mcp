@@ -5,6 +5,8 @@ import { StoreNotConfiguredError } from "./redis-kv";
 import { API_URLS, apiBaseUrl, EnvironmentError, resolveEnvironment, type Environment } from "./environments";
 import { allTools, createServer } from "./server";
 import { SPEC_VERSION } from "./generated/tools";
+import { CHANNEL_PATHS, channelFor, TRAVEL_PATH, type Channel } from "./travel/channels";
+import { createTravelServer } from "./travel/server";
 import { SCOPES, type Env, type RoamifyProps, type Scope } from "./types";
 import { VERSION } from "./version";
 
@@ -60,13 +62,46 @@ interface McpContext {
   auth?: { scope?: string[] };
 }
 
-async function handleMcp(request: Request, env: Env, ctx: McpContext): Promise<Response> {
-  // Stateless server: every POST is answered on its own, so there is no
-  // session to stream to (GET) or to end (DELETE).
+/**
+ * Stateless: every POST is answered on its own, so there is no session to
+ * stream to (GET) or to end (DELETE).
+ */
+async function answer(request: Request, createMcpServer: () => ReturnType<typeof createServer>): Promise<Response> {
   if (request.method !== "POST") {
     return new Response(null, { status: 405, headers: { allow: "POST, OPTIONS" } });
   }
+  const server = createMcpServer();
+  const transport = new WebStandardStreamableHTTPServerTransport({
+    sessionIdGenerator: undefined,
+    enableJsonResponse: true,
+  });
+  await server.connect(transport);
+  try {
+    return await transport.handleRequest(withMcpAccept(request));
+  } finally {
+    await server.close();
+  }
+}
 
+/** The traveller app for the app stores: public, read-only, no Roamify token. */
+function handleTravel(request: Request, env: Env, channel: Channel): Promise<Response> {
+  return answer(request, () =>
+    createTravelServer({ channel, baseUrl: apiBaseUrl("production", env), userAgent: `roamify-travel/${VERSION}` }),
+  );
+}
+
+/** The files OpenAI and Google read to check that Roamify owns this domain. The tokens come from their consoles. */
+function domainVerification(pathname: string, env: Env): Response | undefined {
+  if (pathname === "/.well-known/openai-apps-challenge" && env.OPENAI_APPS_CHALLENGE) {
+    return new Response(env.OPENAI_APPS_CHALLENGE.trim(), { headers: { "content-type": "text/plain; charset=utf-8" } });
+  }
+  if (pathname === "/.well-known/google-connected-apps" && env.GOOGLE_CONNECTED_APPS_TOKENS) {
+    return json({ verification_tokens: env.GOOGLE_CONNECTED_APPS_TOKENS.split(",").map((t) => t.trim()).filter(Boolean) });
+  }
+  return undefined;
+}
+
+async function handleMcp(request: Request, env: Env, ctx: McpContext): Promise<Response> {
   const props = ctx.props;
   let environment: Environment = props.environment;
   let scopes: Scope[] = props.scopes;
@@ -84,25 +119,17 @@ async function handleMcp(request: Request, env: Env, ctx: McpContext): Promise<R
     }
   }
 
-  const server = createServer({
-    environment,
-    scopes,
-    ctx: {
-      baseUrl: apiBaseUrl(environment, env),
-      authorization: `Bearer ${props.roamifyToken}`,
-      userAgent: `roamify-mcp/${VERSION}`,
-    },
-  });
-  const transport = new WebStandardStreamableHTTPServerTransport({
-    sessionIdGenerator: undefined,
-    enableJsonResponse: true,
-  });
-  await server.connect(transport);
-  try {
-    return await transport.handleRequest(withMcpAccept(request));
-  } finally {
-    await server.close();
-  }
+  return answer(request, () =>
+    createServer({
+      environment,
+      scopes,
+      ctx: {
+        baseUrl: apiBaseUrl(environment, env),
+        authorization: `Bearer ${props.roamifyToken}`,
+        userAgent: `roamify-mcp/${VERSION}`,
+      },
+    }),
+  );
 }
 
 const apiHandler = {
@@ -133,6 +160,10 @@ const defaultHandler = {
             "Or send the token yourself as `Authorization: Bearer <token>`.",
           scopes: SCOPES,
           tools: allTools.map((t) => ({ name: t.name, scope: t.scope })),
+          travellerApp: {
+            about: "Public, read-only tools for travellers. No sign-in.",
+            mcp: Object.fromEntries(Object.entries(CHANNEL_PATHS).map(([id, path]) => [id, `${url.origin}${path}`])),
+          },
           docs: "https://docs.getroamify.com",
           source: "https://github.com/RoamifyHQ/roamify-mcp",
         }),
@@ -193,6 +224,12 @@ export default {
     if (url.protocol === "http:" && !isLoopback(url.hostname)) {
       url.protocol = "https:";
       request = new Request(url, request);
+    }
+    const verification = domainVerification(url.pathname, env);
+    if (verification) return verification;
+    if (url.pathname === TRAVEL_PATH || url.pathname.startsWith(`${TRAVEL_PATH}/`)) {
+      const channel = channelFor(url.pathname);
+      return withCors(channel ? await handleTravel(request, env, channel) : json({ error: "Not found" }, 404));
     }
     let response: Response;
     try {

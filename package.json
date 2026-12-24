@@ -10,6 +10,7 @@
     "sync-spec": "node scripts/sync-spec.mjs",
     "generate": "node scripts/generate-tools.mjs",
     "check-generated": "node scripts/generate-tools.mjs && git diff --exit-code -- src/generated",
+    "pack:chatgpt": "cd marketplace/openai && zip -qr -X ../roamify-chatgpt.zip plugin.json mcp.json assets",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
