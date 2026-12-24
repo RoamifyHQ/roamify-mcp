@@ -50,12 +50,14 @@ interface Usage {
   remainingVoice?: number;
 }
 
-type State = "active" | "installed" | "not installed" | "inactive" | "deleted" | "ended";
+type State = "active" | "installed" | "not installed" | "inactive" | "deleted" | "ended" | "not known";
+/** The website's eSIM statuses. Anything else, such as UNKNOWN, is "not known": the figures still stand, the state does not. */
 const STATES: Record<string, State> = {
   ACTIVATED: "active",
   INSTALLED: "installed",
   DOWNLOADED: "installed",
   NEW: "not installed",
+  READY: "not installed",
   EMPTY: "not installed",
   INACTIVE: "inactive",
   DELETED: "deleted",
@@ -63,7 +65,7 @@ const STATES: Record<string, State> = {
   EXPIRED: "ended",
 };
 
-function nextSteps(state: State | undefined, empty: boolean): string[] {
+function nextSteps(state: State, empty: boolean): string[] {
   if (state === "ended") return ["This eSIM has ended. search_travel_esims finds a new plan."];
   if (state === "deleted") return [`This eSIM was deleted from the phone and cannot be installed again. Contact Roamify support: ${SUPPORT}.`];
   if (state === "not installed") return ["This eSIM is not installed on a phone yet. get_esim_setup_steps has the steps."];
@@ -93,7 +95,7 @@ export async function checkUsage(input: string, ctx: TravelContext) {
     return { esim, data_left: "Not known yet", next_steps: [`Roamify has no usage for this eSIM yet. It may still be being prepared or not in use. Try again later, or contact Roamify support: ${SUPPORT}.`] };
   }
   const over = typeof usage.end === "number" && usage.end > 0 && usage.end * 1000 < Date.now();
-  const state = over ? "ended" : STATES[usage.status ?? ""];
+  const state: State = over ? "ended" : (STATES[usage.status ?? ""] ?? "not known");
   const total = usage.allowedData;
   const remaining = Math.min(Math.max(usage.remainingData ?? 0, 0), Math.max(total, 0));
   const empty = total > 0 && !isUnlimited(total) && remaining === 0;

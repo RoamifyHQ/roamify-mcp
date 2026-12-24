@@ -363,6 +363,17 @@ describe("traveller app: an eSIM someone already has", () => {
     expect(data.next_steps[0]).toContain("get_esim_setup_steps");
   });
 
+  it("says the state is not known rather than leaving it out", async () => {
+    for (const status of ["UNKNOWN", "SOMETHING_NEW", undefined]) {
+      usage = { end: later(), status, allowedData: gb(5), remainingData: gb(2) };
+      const { data } = await call("check_esim_usage", { iccid: ICCID });
+      expect(data).toMatchObject({ state: "not known", data_left: "2 GB" });
+      expect(data.next_steps.join(" ")).toContain("contact Roamify support");
+    }
+    usage = { end: -1, status: "READY", allowedData: gb(5), remainingData: gb(5) };
+    expect((await call("check_esim_usage", { iccid: ICCID })).data.state).toBe("not installed");
+  });
+
   it("handles unlimited data, calls and texts, and an eSIM without figures yet", async () => {
     const all = Number.MAX_SAFE_INTEGER;
     usage = { end: later(), status: "ACTIVATED", allowedData: all, remainingData: all, allowedVoice: 30, remainingVoice: 12, allowedSms: all, remainingSms: all };
