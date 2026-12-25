@@ -111,3 +111,32 @@ it("asks for no ID or passport number on the ChatGPT hostname, and keeps every t
   }
   expect(main.tools.map((t) => t.name)).toEqual(expect.arrayContaining(insuranceWrites));
 });
+
+it("doesn't offer insurance orders on the ChatGPT hostname's sign-in page", async () => {
+  const page = async (origin: string) => {
+    const redirect = "https://chatgpt.com/connector/oauth/test";
+    const reg = await call(
+      new Request(`${origin}/oauth/register`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ client_name: "ChatGPT", redirect_uris: [redirect], token_endpoint_auth_method: "none" }),
+      }),
+    );
+    const { client_id } = (await reg.json()) as { client_id: string };
+    const query = new URLSearchParams({
+      response_type: "code",
+      client_id,
+      redirect_uri: redirect,
+      code_challenge: "a".repeat(43),
+      code_challenge_method: "S256",
+      state: "s",
+    });
+    const res = await call(new Request(`${origin}/authorize?${query}`));
+    expect(res.status).toBe(200);
+    return res.text();
+  };
+  const plugin = await page("https://partner-mcp.roamify.io");
+  expect(plugin).toContain("eSIM orders, top-ups and vouchers.");
+  expect(plugin).not.toMatch(/insurance orders|apply insurance/);
+  expect(await page("https://mcp.roamify.io")).toMatch(/insurance orders[^]*apply insurance/);
+});
