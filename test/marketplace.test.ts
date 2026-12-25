@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { PARTNER_PLUGIN_HOST } from "../src/index";
+import { omittedTools, PARTNER_PLUGIN_HOST } from "../src/partner-plugin";
 import { allTools } from "../src/server";
 import { travelTools } from "../src/travel/tools";
 
@@ -27,7 +27,7 @@ function contrast(a: string, b: string): number {
 /** Limits from https://developers.openai.com/plugins/deploy/submission, read 2026-12-24. */
 describe.each([
   ["Roamify", roamify, travelTools.map((t) => t.name)],
-  ["Roamify Partner", partner, allTools.map((t) => t.name)],
+  ["Roamify Partner", partner, allTools.map((t) => t.name).filter((n) => !omittedTools(PARTNER_PLUGIN_HOST).has(n))],
 ])("ChatGPT plugin package: %s", (name, { dir, manifest, openai, servers }, tools) => {
   it("meets the listing limits", () => {
     const i = openai.interface;

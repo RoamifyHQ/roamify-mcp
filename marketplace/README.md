@@ -83,6 +83,10 @@ A second plugin, for partners. It uses the partner server at `/mcp`, with sign-i
 5. Add a video of the test cases under Review information. [demo/roamify-partner-chatgpt-demo.mp4](demo/roamify-partner-chatgpt-demo.mp4) shows version 1.0.0: the sign-in page and every test case, on the same server code with a sample partner account.
 6. Submit, then publish after approval.
 
+On `partner-mcp.roamify.io` the server leaves out `create_insurance_order` and `apply_insurance`. OpenAI's [guidelines](https://developers.openai.com/plugins/plugin-guidelines) don't let plugins collect government identifiers, and issuing a policy takes the traveller's ID or passport number. The list is in `src/partner-plugin.ts`. `mcp.roamify.io/mcp` keeps every tool.
+
+To change anything while a version is in review, select **Cancel review**, deploy, select **Rescan** under MCP, and submit again.
+
 ## Gemini
 
 The preview needs an application first: [apply here](https://connected.google.com/console/help/?apply).

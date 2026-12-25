@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "roamify-partner",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Build and run an eSIM business on the Roamify partner API: packages, orders, eSIM support, vouchers, refunds and docs.",
   "author": {
     "name": "Roamify",
@@ -22,7 +22,7 @@
       "interface": {
         "displayName": "Roamify Partner",
         "shortDescription": "Sell eSIMs with Roamify",
-        "longDescription": "Build and run your eSIM business on Roamify. Connect your Roamify partner account to add eSIMs to your product, find packages at your partner prices and look after your customers' eSIMs.\n\n- Get answers from the Roamify API docs while you build your integration\n- Find packages by country, region, days, data and hotspot use\n- Place eSIM and top-up orders from your Roamify balance, after you confirm each one\n- Look up an order or an eSIM, its usage and its events, and find out why it is not working\n- Manage vouchers, refund requests and travel insurance\n- Check your balance and exchange rates\n\nThis app is for Roamify partners. You need a partner account and its API token. You enter the token on Roamify's own sign-in page, never in the chat, and choose there what the app may do. Choose the Development environment while you test.\n\nOrders use your existing Roamify balance. The app does not take card payments or add funds. If you need an eSIM for your own trip, use the Roamify app instead. For help, contact support@getroamify.com.",
+        "longDescription": "Build and run your eSIM business on Roamify. Connect your Roamify partner account to add eSIMs to your product, find packages at your partner prices and look after your customers' eSIMs.\n\n- Get answers from the Roamify API docs while you build your integration\n- Find packages by country, region, days, data and hotspot use\n- Place eSIM and top-up orders from your Roamify balance, after you confirm each one\n- Look up an order or an eSIM, its usage and its events, and find out why it is not working\n- Manage vouchers and refund requests, and look up travel insurance\n- Check your balance and exchange rates\n\nThis app is for Roamify partners. You need a partner account and its API token. You enter the token on Roamify's own sign-in page, never in the chat, and choose there what the app may do. Choose the Development environment while you test.\n\nOrders use your existing Roamify balance. The app does not take card payments or add funds. If you need an eSIM for your own trip, use the Roamify app instead. For help, contact support@getroamify.com.",
         "developerName": "Roamify",
         "category": "Developer Tools",
         "capabilities": [
@@ -30,7 +30,7 @@
           "Find packages at partner prices",
           "Order eSIMs and top-ups after confirmation",
           "Check eSIM status and usage",
-          "Manage vouchers, refunds and insurance"
+          "Manage vouchers and refund requests"
         ],
         "websiteURL": "https://partner.getroamify.com/",
         "supportURL": "https://www.getroamify.com/en/contact/",
@@ -96,10 +96,10 @@
           ]
         },
         "commerce": true,
-        "commerce_description": "Business customers only. A signed-in Roamify partner can place wholesale eSIM, top-up, voucher and insurance orders, which use the prepaid balance already in their Roamify partner account. Each order needs the partner's confirmation. The plugin does not sell to consumers, take card payments or add funds."
+        "commerce_description": "Business customers only. A signed-in Roamify partner can place wholesale eSIM, top-up and voucher orders, which use the prepaid balance already in their Roamify partner account. Each order needs the partner's confirmation. The plugin does not sell to consumers, take card payments or add funds."
       },
       "publication": {
-        "release_notes": "First release: Roamify API docs, packages at partner prices, orders with confirmation, eSIM status and usage, vouchers, refunds, travel insurance, balance and exchange rates."
+        "release_notes": "First release: Roamify API docs, packages at partner prices, orders with confirmation, eSIM status and usage, vouchers, refunds, travel insurance look-up, balance and exchange rates."
       }
     }
   }

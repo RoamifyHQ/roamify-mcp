@@ -123,12 +123,14 @@ async function preview(tool: AnyTool, args: Record<string, unknown>, ctx: CallCo
 export interface ServerOptions {
   environment: Environment;
   scopes: Scope[];
+  /** Tools this connection doesn't offer, whatever its scopes. */
+  omit?: ReadonlySet<string>;
   ctx: CallContext;
 }
 
-export function createServer({ environment, scopes, ctx }: ServerOptions): Server {
+export function createServer({ environment, scopes, omit = new Set(), ctx }: ServerOptions): Server {
   const granted = new Set<Scope>(scopes);
-  const visible = allTools.filter((t) => granted.has(t.scope));
+  const visible = allTools.filter((t) => granted.has(t.scope) && !omit.has(t.name));
   const byName = new Map(visible.map((t) => [t.name, t]));
   const hiddenScopes = [...new Set(allTools.filter((t) => !granted.has(t.scope)).map((t) => t.scope))];
 
@@ -152,6 +154,10 @@ export function createServer({ environment, scopes, ctx }: ServerOptions): Serve
           `catalogue and is best with filters. Prices are the partner's cost in USD, not a retail price.`,
         `For support questions: check_device says whether a customer's phone supports eSIM, find_top_ups shows an ` +
           `eSIM's usage and the top-ups it can take, and diagnose_esim gathers everything about one eSIM.`,
+        omit.has("apply_insurance")
+          ? `Travel insurance is look-up only here. Never ask for a passport or ID number: partners order and issue ` +
+            `policies through the Roamify API.`
+          : "",
         `For how-to and support questions, use search_docs. Docs: https://docs.getroamify.com`,
       ]
         .filter(Boolean)
@@ -183,6 +189,7 @@ export function createServer({ environment, scopes, ctx }: ServerOptions): Serve
     const name = request.params.name;
     const tool = byName.get(name);
     if (!tool) {
+      if (omit.has(name)) return text(`${name} is not available in this app. Use the Roamify API for it.`, true);
       const other = allTools.find((t) => t.name === name);
       return text(
         other
