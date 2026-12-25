@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import worker, { PARTNER_PLUGIN_HOST } from "../src/index";
+import worker from "../src/index";
+import { PARTNER_PLUGIN_HOST } from "../src/partner-plugin";
 import { memoryRedis } from "../src/memory-redis";
 import { redisKv } from "../src/redis-kv";
 import { clearCatalogueCache, fold } from "../src/travel/catalogue";

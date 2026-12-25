@@ -75,3 +75,39 @@ it("signs in on both hostnames from one process, whichever is visited first", as
     for (const origin of order) expect(await signIn(origin)).toMatchObject({ status: 200 });
   }
 });
+
+/** Every tool, as a partner who sent their own key sees them. */
+async function listTools(origin: string, path = "/mcp") {
+  const rpc = async (method: string, params: object) =>
+    (await (
+      await call(
+        new Request(`${origin}${path}`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            accept: "application/json, text/event-stream",
+            authorization: `Bearer ${KEY}`,
+            "x-roamify-scopes": "roamify:read roamify:order roamify:manage roamify:destructive",
+          },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+        }),
+      )
+    ).json()) as { result: any };
+  return { rpc, tools: (await rpc("tools/list", {})).result.tools as { name: string }[] };
+}
+
+it("asks for no ID or passport number on the ChatGPT hostname, and keeps every tool on the other", async () => {
+  const insuranceWrites = ["create_insurance_order", "apply_insurance"];
+  const main = await listTools("https://mcp.roamify.io");
+  for (const path of ["/mcp", "/mcp/dev"]) {
+    const plugin = await listTools("https://partner-mcp.roamify.io", path);
+    expect(main.tools.map((t) => t.name).filter((n) => !plugin.tools.some((t) => t.name === n)).sort()).toEqual([...insuranceWrites].sort());
+    expect(JSON.stringify(plugin.tools)).not.toMatch(/"(passportNumber|idNumber)"/);
+    for (const name of insuranceWrites) {
+      const { result } = await plugin.rpc("tools/call", { name, arguments: { confirm: true } });
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain("not available in this app");
+    }
+  }
+  expect(main.tools.map((t) => t.name)).toEqual(expect.arrayContaining(insuranceWrites));
+});

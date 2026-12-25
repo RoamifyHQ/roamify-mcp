@@ -6,6 +6,7 @@ import {
   type OAuthHelpers,
 } from "@cloudflare/workers-oauth-provider";
 import { apiBaseUrl, parseEnvironment, type Environment } from "./environments";
+import { PARTNER_PLUGIN_HOST } from "./partner-plugin";
 import { SCOPES, type Env, type RoamifyProps, type Scope } from "./types";
 import { VERSION } from "./version";
 
@@ -27,6 +28,16 @@ const SCOPE_TEXT: Record<Scope, { label: string; detail: string }> = {
     detail: "Revoke unused vouchers. This cannot be undone.",
   },
 };
+
+/** The same without the insurance tools that the ChatGPT plugin leaves out. */
+const PLUGIN_SCOPE_DETAIL: Partial<Record<Scope, string>> = {
+  "roamify:order": "eSIM orders, top-ups and vouchers. These charge your balance.",
+  "roamify:manage": "Generate eSIM profiles and install links, send SMS, and request or cancel refunds.",
+};
+
+function isPluginRequest(authRequest: AuthRequest): boolean {
+  return [authRequest.resource].flat().some((r) => r !== undefined && new URL(r).hostname === PARTNER_PLUGIN_HOST);
+}
 
 /** Ticked by default when the client asks for no particular scopes. */
 const DEFAULT_SCOPES: Scope[] = ["roamify:read", "roamify:order", "roamify:manage"];
@@ -54,16 +65,18 @@ interface PageState {
   handle: string;
   environment: Environment;
   scopes: Scope[];
+  plugin: boolean;
   error?: string;
 }
 
-function page({ details, handle, environment, scopes, error }: PageState): string {
+function page({ details, handle, environment, scopes, plugin, error }: PageState): string {
   const name = escape(details.clientName);
   const origin = details.clientDomain
     ? `Published by <strong>${escape(details.clientDomain)}</strong>.`
     : "This app registered itself, so its name is not verified.";
   const scopeRows = SCOPES.map((scope) => {
-    const { label, detail } = SCOPE_TEXT[scope];
+    const { label } = SCOPE_TEXT[scope];
+    const detail = (plugin && PLUGIN_SCOPE_DETAIL[scope]) || SCOPE_TEXT[scope].detail;
     const read = scope === "roamify:read";
     return `<label class="row"><input type="checkbox" name="scope" value="${scope}"${
       read || scopes.includes(scope) ? " checked" : ""
@@ -138,12 +151,12 @@ ${error ? `<p class="error" role="alert">${escape(error)}</p>` : ""}
 </html>`;
 }
 
-async function showPage(oauth: OAuthHelpers, authRequest: AuthRequest, state: Omit<PageState, "details" | "handle">, status = 200) {
+async function showPage(oauth: OAuthHelpers, authRequest: AuthRequest, state: Omit<PageState, "details" | "handle" | "plugin">, status = 200) {
   const details = await oauth.describeConsent(authRequest);
   const consent = await oauth.beginConsent(authRequest);
   consent.headers.set("content-type", "text/html; charset=utf-8");
   consent.headers.set("cache-control", "no-store");
-  return new Response(page({ ...state, details, handle: consent.handle }), { status, headers: consent.headers });
+  return new Response(page({ ...state, plugin: isPluginRequest(authRequest), details, handle: consent.handle }), { status, headers: consent.headers });
 }
 
 type TokenCheck = { ok: true } | { ok: false; message: string };

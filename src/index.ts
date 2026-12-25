@@ -8,6 +8,7 @@ import { SPEC_VERSION } from "./generated/tools";
 import { CHANNEL_PATHS, channelFor, TRAVEL_PATH, type Channel } from "./travel/channels";
 import { createTravelServer } from "./travel/server";
 import { SCOPES, type Env, type RoamifyProps, type Scope } from "./types";
+import { omittedTools, PARTNER_PLUGIN_HOST } from "./partner-plugin";
 import { VERSION } from "./version";
 
 const CORS_HEADERS: Record<string, string> = {
@@ -93,12 +94,6 @@ function handleTravel(request: Request, env: Env, channel: Channel): Promise<Res
   );
 }
 
-/**
- * The Roamify Partner plugin's own hostname for ChatGPT. It is the same server: OpenAI checks one plugin per
- * hostname, and mcp.roamify.io holds the check for the Roamify plugin.
- */
-export const PARTNER_PLUGIN_HOST = "partner-mcp.roamify.io";
-
 /** From the OpenAI plugin portal, for the Roamify plugin. Not a secret: anyone can read it at the address below. */
 const OPENAI_APPS_CHALLENGE = "FluVL1UkdDhi0l7kQyUIu2rHAAxq9mpjpK5L9J3i2c8";
 
@@ -148,6 +143,7 @@ async function handleMcp(request: Request, env: Env, ctx: McpContext): Promise<R
     createServer({
       environment,
       scopes,
+      omit: omittedTools(new URL(request.url).hostname),
       ctx: {
         baseUrl: apiBaseUrl(environment, env),
         authorization: `Bearer ${props.roamifyToken}`,
